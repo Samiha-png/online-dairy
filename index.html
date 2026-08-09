@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pick What You Need 🤍</title>
+<meta name="description" content="Whatever kind of day you're having, I left something here for you.">
+<meta name="theme-color" content="#0D1224">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="night">
+
+<!-- ===================== APP SHELL ===================== -->
+<div id="app" class="app-frame">
+
+  <!-- Desktop top nav -->
+  <nav class="topnav" aria-label="Main navigation">
+    <div class="brand">
+      <span class="brand-dot">🤍</span>
+      <span class="brand-name">Pick What You Need</span>
+    </div>
+    <div class="topnav-links" id="topnav-links"></div>
+    <button class="icon-btn" id="settings-btn-desktop" aria-label="Open settings">⚙️</button>
+  </nav>
+
+  <!-- Mobile settings button -->
+  <button class="mobile-settings-btn" id="settings-btn-mobile" aria-label="Open settings">⚙️</button>
+
+  <!-- ===================== HOME VIEW ===================== -->
+  <section class="view active" data-view="home" id="view-home" aria-label="Home">
+
+    <div class="night-window" aria-hidden="true">
+      <div class="sky">
+        <div class="moon"></div>
+        <div class="stars"></div>
+        <div class="cloud cloud-a"></div>
+        <div class="cloud cloud-b"></div>
+      </div>
+      <div class="room">
+        <div class="lamp"><div class="lamp-glow"></div></div>
+        <div class="desk"></div>
+        <div class="plant">🌿</div>
+        <div class="tiny-cal">🗓️</div>
+      </div>
+    </div>
+
+    <header class="home-header">
+      <p class="eyebrow" id="home-greeting-time">Good evening</p>
+      <h1 id="home-greeting">Hey, friend. 🤍</h1>
+      <p class="home-question">How are you feeling today?</p>
+      <p class="home-subtext">No pressure. Just pick what feels right.</p>
+    </header>
+
+    <div class="drawer" id="mood-drawer" role="list" aria-label="Mood cards"></div>
+
+    <div class="section-block">
+      <button class="surprise-btn" id="surprise-btn">
+        <span class="surprise-emoji">🎁</span>
+        <span>I need a little something</span>
+      </button>
+    </div>
+
+    <div class="section-block home-closing">
+      <p>You don't have to become a completely different person tomorrow.</p>
+      <p>Just take care of today's version of you.</p>
+      <p class="closing-line">One task. One breath. One little win.<br>That's enough. 🤍</p>
+      <p class="signoff">— Samiha</p>
+    </div>
+
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== TODAY VIEW ===================== -->
+  <section class="view" data-view="today" id="view-today" aria-label="Today">
+    <header class="page-header">
+      <p class="eyebrow">☀️ Today</p>
+      <h1 id="today-date">Saturday, August 8</h1>
+    </header>
+
+    <div class="card focus-card">
+      <p class="card-label">Today's focus</p>
+      <input type="text" id="today-focus-input" class="focus-input" placeholder="What matters most today?">
+    </div>
+
+    <div class="tiny-world-card card" id="tiny-world-card">
+      <div class="tw-top">
+        <p class="card-label">Your little world 🌱</p>
+        <p class="tw-stage-name" id="tw-stage-name">Seed</p>
+      </div>
+      <div class="tw-visual" id="tw-visual" aria-hidden="true"></div>
+      <p class="tw-hint" id="tw-hint">Complete tasks to help it grow.</p>
+    </div>
+
+    <div class="task-groups" id="task-groups"></div>
+
+    <div class="card reminders-card">
+      <p class="card-label">🔔 Reminders</p>
+      <p class="reminders-copy" id="reminders-copy">Want me to remind you about your day?</p>
+      <div class="reminders-actions">
+        <button class="btn btn-primary" id="enable-reminders-btn">Enable reminders</button>
+        <button class="btn btn-ghost" id="skip-reminders-btn">Not now</button>
+      </div>
+    </div>
+
+    <button class="btn btn-outline full-w" id="calm-mode-btn">🌿 Enter Calm Mode</button>
+    <button class="btn btn-outline full-w" id="night-checkin-btn">🌙 Before You Sleep</button>
+
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== CARDS (LETTERS) VIEW ===================== -->
+  <section class="view" data-view="cards" id="view-cards" aria-label="Things I left for you">
+    <header class="page-header">
+      <p class="eyebrow">💌 Things I left for you</p>
+      <h1>Open whenever you need one</h1>
+    </header>
+    <div class="envelope-grid" id="envelope-grid"></div>
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== MEMORIES VIEW ===================== -->
+  <section class="view" data-view="memories" id="view-memories" aria-label="Memories">
+    <header class="page-header memories-header">
+      <div>
+        <p class="eyebrow">📸 Our Memories</p>
+        <h1>Evidence we should not be trusted with free time</h1>
+      </div>
+      <button class="btn btn-primary add-memory-btn" id="add-memory-btn">+ Add a memory</button>
+    </header>
+    <div class="memory-grid" id="memory-grid"></div>
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== US VIEW ===================== -->
+  <section class="view" data-view="us" id="view-us" aria-label="Our Corner">
+    <header class="page-header">
+      <p class="eyebrow">🤝 Our Corner</p>
+      <h1>Different paths. Same team.</h1>
+    </header>
+
+    <div class="journeys">
+      <div class="card journey-card">
+        <p class="card-label" id="his-journey-label">His Journey</p>
+        <ul class="journey-list">
+          <li>🏋️ Gym</li>
+          <li>💼 Work</li>
+          <li>🌱 Personal</li>
+        </ul>
+      </div>
+      <div class="card journey-card">
+        <p class="card-label">My Journey</p>
+        <ul class="journey-list">
+          <li>💻 Work / Study</li>
+          <li>📚 Learning</li>
+          <li>🌱 Personal</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card quiet-note">
+      <p>We don't have to grow at the same speed.</p>
+      <p>We're still on the same team. 🤍</p>
+    </div>
+
+    <div class="card goal-card">
+      <p class="card-label">Our Goal</p>
+      <p>Keep becoming better versions of ourselves without forgetting to enjoy life.</p>
+    </div>
+
+    <div class="card week-card">
+      <p class="card-label">🌱 This Week</p>
+      <div class="week-stats" id="week-stats"></div>
+    </div>
+
+    <div class="card mood-history-card">
+      <p class="card-label">🤍 How have you been feeling?</p>
+      <div class="mood-history" id="mood-history"></div>
+    </div>
+
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- Bottom nav (mobile) -->
+  <nav class="bottomnav" id="bottomnav" aria-label="Bottom navigation"></nav>
+</div>
+
+<!-- ===================== MOOD MODAL ===================== -->
+<div class="overlay" id="mood-overlay" hidden>
+  <div class="mood-modal" id="mood-modal" role="dialog" aria-modal="true" aria-labelledby="mood-modal-title">
+    <button class="close-btn" id="mood-modal-close" aria-label="Close">✕</button>
+    <div class="mood-modal-emoji" id="mood-modal-emoji"></div>
+    <h2 id="mood-modal-title"></h2>
+    <p class="mood-modal-message" id="mood-modal-message"></p>
+    <div class="mood-modal-action" id="mood-modal-action-wrap" hidden>
+      <button class="btn btn-primary" id="mood-modal-action-btn"></button>
+    </div>
+    <p class="mood-modal-note" id="mood-modal-note" hidden></p>
+  </div>
+</div>
+
+<!-- ===================== LETTER MODAL ===================== -->
+<div class="overlay" id="letter-overlay" hidden>
+  <div class="letter-modal" id="letter-modal" role="dialog" aria-modal="true" aria-labelledby="letter-modal-title">
+    <button class="close-btn" id="letter-modal-close" aria-label="Close">✕</button>
+    <div class="letter-paper">
+      <p class="letter-eyebrow" id="letter-modal-title"></p>
+      <p class="letter-body" id="letter-modal-body"></p>
+      <p class="signoff">— Samiha</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== CALM MODE ===================== -->
+<div class="overlay calm-overlay" id="calm-overlay" hidden>
+  <div class="calm-content">
+    <p class="calm-pretext">You don't have to solve everything right now.</p>
+    <div class="breathing-shape" id="breathing-shape">
+      <div class="breathing-inner"></div>
+    </div>
+    <p class="breathing-word" id="breathing-word">Breathe in</p>
+    <div class="calm-durations" id="calm-durations">
+      <button class="chip" data-seconds="30">30s</button>
+      <button class="chip" data-seconds="60">60s</button>
+      <button class="chip" data-seconds="120">2 min</button>
+    </div>
+    <p class="calm-timer" id="calm-timer" hidden></p>
+    <p class="calm-end-message" id="calm-end-message" hidden>That's enough for now. One small step.</p>
+    <button class="btn btn-ghost" id="calm-stop-btn">Stop</button>
+  </div>
+</div>
+
+<!-- ===================== NIGHT CHECK-IN MODAL ===================== -->
+<div class="overlay" id="night-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="night-title">
+    <button class="close-btn" id="night-close-btn" aria-label="Close">✕</button>
+    <p class="eyebrow">🌙 Before You Sleep</p>
+    <h2 id="night-title">A few tiny questions</h2>
+
+    <div class="night-q">
+      <p class="card-label">How was today?</p>
+      <div class="mood-scale" id="night-mood-scale">
+        <button data-mood="😔" aria-label="Not great">😔</button>
+        <button data-mood="😐" aria-label="Okay">😐</button>
+        <button data-mood="🙂" aria-label="Good">🙂</button>
+        <button data-mood="😄" aria-label="Great">😄</button>
+        <button data-mood="🤍" aria-label="Full heart">🤍</button>
+      </div>
+    </div>
+
+    <div class="night-q">
+      <p class="card-label">What did you complete?</p>
+      <div id="night-completed-list" class="night-completed-list"></div>
+    </div>
+
+    <div class="night-q">
+      <p class="card-label">What do you want tomorrow?</p>
+      <input type="text" id="night-tomorrow-input" placeholder="One small thing...">
+    </div>
+
+    <button class="btn btn-primary full-w" id="night-save-btn">Save &amp; Rest</button>
+    <p class="calm-end-message" id="night-end-message" hidden>You did enough for today. Rest.</p>
+  </div>
+</div>
+
+<!-- ===================== SETTINGS MODAL ===================== -->
+<div class="overlay" id="settings-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <button class="close-btn" id="settings-close-btn" aria-label="Close">✕</button>
+    <p class="eyebrow">⚙️ Settings</p>
+    <h2 id="settings-title">Make it yours</h2>
+
+    <div class="setting-row">
+      <label for="setting-name">His name</label>
+      <input type="text" id="setting-name" placeholder="Name">
+    </div>
+
+    <div class="setting-row">
+      <label>Theme</label>
+      <div class="theme-swatches" id="theme-swatches">
+        <button class="theme-swatch" data-theme="night">🌙 Night</button>
+        <button class="theme-swatch" data-theme="morning">☀️ Morning</button>
+        <button class="theme-swatch" data-theme="dream">🌌 Dream</button>
+      </div>
+    </div>
+
+    <div class="setting-row toggle-row">
+      <label for="setting-auto-theme">Auto Night theme in the evening</label>
+      <input type="checkbox" id="setting-auto-theme">
+    </div>
+
+    <div class="setting-row toggle-row">
+      <label for="setting-sound">Sound</label>
+      <input type="checkbox" id="setting-sound">
+    </div>
+
+    <div class="setting-row toggle-row">
+      <label for="setting-animations">Animations</label>
+      <input type="checkbox" id="setting-animations">
+    </div>
+
+    <div class="setting-row toggle-row">
+      <label for="setting-reduced-motion">Reduce motion</label>
+      <input type="checkbox" id="setting-reduced-motion">
+    </div>
+
+    <div class="setting-row">
+      <label for="setting-notif">Notifications</label>
+      <button class="btn btn-outline" id="setting-notif-btn">Enable</button>
+      <p class="tiny-note" id="setting-notif-status">Not enabled yet.</p>
+    </div>
+
+    <div class="setting-row">
+      <label>Reminder times</label>
+      <div class="reminder-time-grid" id="reminder-time-grid"></div>
+    </div>
+
+    <div class="setting-row danger-zone">
+      <p class="card-label">Data</p>
+      <div class="settings-btn-row">
+        <button class="btn btn-outline" id="export-data-btn">Export data</button>
+        <button class="btn btn-outline" id="import-data-btn">Import data</button>
+        <input type="file" id="import-file-input" accept="application/json" hidden>
+      </div>
+      <div class="settings-btn-row">
+        <button class="btn btn-danger" id="reset-tasks-btn">Reset tasks</button>
+        <button class="btn btn-danger" id="clear-mood-btn">Clear mood history</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== ADD MEMORY MODAL ===================== -->
+<div class="overlay" id="memory-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="memory-form-title">
+    <button class="close-btn" id="memory-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">📸 New Memory</p>
+    <h2 id="memory-form-title">Save a little moment</h2>
+    <p class="tiny-note">This stays on your device — add as many as you want.</p>
+
+    <div class="setting-row">
+      <label for="memory-photo-input">Photo (optional)</label>
+      <div class="memory-photo-picker" id="memory-photo-picker">
+        <img id="memory-photo-preview" alt="" hidden>
+        <span id="memory-photo-placeholder">🤍 Tap to choose a photo</span>
+      </div>
+      <input type="file" id="memory-photo-input" accept="image/*" hidden>
+    </div>
+
+    <div class="setting-row">
+      <label for="memory-title-input">Title</label>
+      <input type="text" id="memory-title-input" placeholder="That one day…">
+    </div>
+
+    <div class="setting-row">
+      <label for="memory-date-input">Date</label>
+      <input type="date" id="memory-date-input">
+    </div>
+
+    <div class="setting-row">
+      <label for="memory-text-input">What happened</label>
+      <textarea id="memory-text-input" rows="3" placeholder="Tell the story..."></textarea>
+    </div>
+
+    <div class="setting-row">
+      <label for="memory-caption-input">Funny caption</label>
+      <input type="text" id="memory-caption-input" placeholder="A caption that says it all 😂">
+    </div>
+
+    <button class="btn btn-primary full-w" id="memory-save-btn">Save memory 🤍</button>
+  </div>
+</div>
+
+<!-- ===================== CONFIRM MODAL ===================== -->
+<div class="overlay" id="confirm-overlay" hidden>
+  <div class="confirm-modal" role="alertdialog" aria-modal="true">
+    <p id="confirm-message">Are you sure?</p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" id="confirm-cancel-btn">Cancel</button>
+      <button class="btn btn-danger" id="confirm-ok-btn">Yes, do it</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== TOAST ===================== -->
+<div class="toast" id="toast" hidden></div>
+
+<script src="script.js"></script>
+</body>
+</html>
