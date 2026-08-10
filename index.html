@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pick What You Need 🤍</title>
 <meta name="description" content="Whatever kind of day you're having, I left something here for you.">
-<meta name="theme-color" content="#0D1224">
+<meta name="theme-color" content="#1a0a14">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-theme="night">
+<body data-theme="her">
 
 <!-- ===================== APP SHELL ===================== -->
 <div id="app" class="app-frame">
@@ -25,11 +25,17 @@
       <span class="brand-name">Pick What You Need</span>
     </div>
     <div class="topnav-links" id="topnav-links"></div>
-    <button class="icon-btn" id="settings-btn-desktop" aria-label="Open settings">⚙️</button>
+    <div style="display:flex; gap:10px;">
+      <button class="icon-btn" id="search-btn-desktop" aria-label="Open search">🔍</button>
+      <button class="icon-btn" id="settings-btn-desktop" aria-label="Open settings">⚙️</button>
+    </div>
   </nav>
 
-  <!-- Mobile settings button -->
-  <button class="mobile-settings-btn" id="settings-btn-mobile" aria-label="Open settings">⚙️</button>
+  <!-- Mobile search & settings button -->
+  <div class="mobile-top-btns">
+    <button class="mobile-settings-btn" id="search-btn-mobile" aria-label="Open search">🔍</button>
+    <button class="mobile-settings-btn" id="settings-btn-mobile" aria-label="Open settings">⚙️</button>
+  </div>
 
   <!-- ===================== HOME VIEW ===================== -->
   <section class="view active" data-view="home" id="view-home" aria-label="Home">
@@ -65,6 +71,23 @@
       </button>
     </div>
 
+    <!-- SMART DAILY CARD (Phase 11) -->
+    <div class="card smart-daily-card">
+      <p class="card-label">Today's Summary</p>
+      <div id="smart-daily-stats" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <!-- DAILY CONNECTION (Phase 2) -->
+    <div class="card daily-connection-card">
+      <div class="dc-header">
+        <p class="card-label">Daily Connection 🤍</p>
+        <button class="icon-btn" id="add-daily-connection-btn" aria-label="Add update">+</button>
+      </div>
+      <div id="daily-connection-feed" class="dc-feed">
+        <!-- populated via js -->
+      </div>
+    </div>
+
     <div class="section-block home-closing">
       <p>You don't have to become a completely different person tomorrow.</p>
       <p>Just take care of today's version of you.</p>
@@ -94,6 +117,24 @@
       </div>
       <div class="tw-visual" id="tw-visual" aria-hidden="true"></div>
       <p class="tw-hint" id="tw-hint">Complete tasks to help it grow.</p>
+    </div>
+
+    <!-- ROUTINES (Phase 4) -->
+    <div class="routines-section" id="routines-section">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <p class="card-label" style="margin-bottom:0;">My Routines</p>
+        <button class="icon-btn" id="add-routine-btn" aria-label="Add routine">+</button>
+      </div>
+      <div id="routines-list"></div>
+    </div>
+
+    <!-- HABITS (Phase 5) -->
+    <div class="habits-section" id="habits-section">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <p class="card-label" style="margin-bottom:0;">Little Habits 🌱</p>
+        <button class="icon-btn" id="add-habit-btn" aria-label="Add habit">+</button>
+      </div>
+      <div id="habits-list"></div>
     </div>
 
     <div class="task-groups" id="task-groups"></div>
@@ -136,12 +177,58 @@
     <div class="bottom-spacer"></div>
   </section>
 
+  <!-- ===================== WEEK VIEW (Phase 6) ===================== -->
+  <section class="view" data-view="week" id="view-week" aria-label="My Week">
+    <header class="page-header">
+      <p class="eyebrow">📅 My Week</p>
+      <h1>Plan ahead</h1>
+    </header>
+    
+    <div class="card goal-card">
+      <p class="card-label">Weekly Goals</p>
+      <div id="weekly-goals-list"></div>
+      <div class="add-task-row" style="margin-top:10px;">
+        <input type="text" id="weekly-goal-input" placeholder="e.g. Complete project...">
+        <button id="add-weekly-goal-btn">Add</button>
+      </div>
+    </div>
+    
+    <div id="week-days-container"></div>
+    
+    <div class="bottom-spacer"></div>
+  </section>
+
   <!-- ===================== US VIEW ===================== -->
   <section class="view" data-view="us" id="view-us" aria-label="Our Corner">
     <header class="page-header">
       <p class="eyebrow">🤝 Our Corner</p>
       <h1>Different paths. Same team.</h1>
     </header>
+
+    <!-- SHARED UPDATES (Phase 7) -->
+    <div class="card shared-updates-card">
+      <p class="card-label">Today's Updates</p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="update-box" style="background:var(--bg-deep); padding:10px; border-radius:var(--radius-sm);">
+          <p class="eyebrow" style="margin-bottom:4px;">MY UPDATE</p>
+          <input type="text" id="my-update-input" placeholder="Type and press enter..." style="width:100%;background:transparent;border:none;border-bottom:1px solid var(--card-border);color:var(--text);font-size:.85rem;">
+          <p id="my-update-text" style="font-size:.85rem;margin:4px 0;" hidden></p>
+        </div>
+        <div class="update-box" style="background:var(--bg-deep); padding:10px; border-radius:var(--radius-sm);">
+          <p class="eyebrow" style="margin-bottom:4px;">HIS UPDATE</p>
+          <p id="his-update-text" style="font-size:.85rem;margin:4px 0; color:var(--text-muted); font-style:italic;">No update yet...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHARED NOTES (Phase 7) -->
+    <div class="card shared-notes-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <p class="card-label" style="margin-bottom:0;">Leave a Note 🤍</p>
+        <button class="icon-btn" id="add-note-btn">+</button>
+      </div>
+      <div id="shared-notes-list" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
 
     <div class="journeys">
       <div class="card journey-card">
@@ -167,9 +254,13 @@
       <p>We're still on the same team. 🤍</p>
     </div>
 
-    <div class="card goal-card">
-      <p class="card-label">Our Goal</p>
-      <p>Keep becoming better versions of ourselves without forgetting to enjoy life.</p>
+    <!-- SHARED GOALS (Phase 8) -->
+    <div class="shared-goals-section" style="margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <p class="card-label" style="margin-bottom:0;">Our Goals 🎯</p>
+        <button class="icon-btn" id="add-shared-goal-btn">+</button>
+      </div>
+      <div id="shared-goals-list" style="margin-top:10px; display:flex; flex-direction:column; gap:10px;"></div>
     </div>
 
     <div class="card week-card">
@@ -275,16 +366,24 @@
     <h2 id="settings-title">Make it yours</h2>
 
     <div class="setting-row">
+      <label for="setting-identity">I am</label>
+      <select id="setting-identity" class="full-w-select">
+        <option value="me">Samiha</option>
+        <option value="him">Abeeq</option>
+      </select>
+    </div>
+
+    <div class="setting-row">
       <label for="setting-name">His name</label>
-      <input type="text" id="setting-name" placeholder="Name">
+      <input type="text" id="setting-name" placeholder="Name" value="Abeeq">
     </div>
 
     <div class="setting-row">
       <label>Theme</label>
       <div class="theme-swatches" id="theme-swatches">
+        <button class="theme-swatch active" data-theme="her">🌸 Her</button>
+        <button class="theme-swatch" data-theme="him">💙 Him</button>
         <button class="theme-swatch" data-theme="night">🌙 Night</button>
-        <button class="theme-swatch" data-theme="morning">☀️ Morning</button>
-        <button class="theme-swatch" data-theme="dream">🌌 Dream</button>
       </div>
     </div>
 
@@ -343,12 +442,8 @@
     <p class="tiny-note">This stays on your device — add as many as you want.</p>
 
     <div class="setting-row">
-      <label for="memory-photo-input">Photo (optional)</label>
-      <div class="memory-photo-picker" id="memory-photo-picker">
-        <img id="memory-photo-preview" alt="" hidden>
-        <span id="memory-photo-placeholder">🤍 Tap to choose a photo</span>
-      </div>
-      <input type="file" id="memory-photo-input" accept="image/*" hidden>
+      <label for="memory-photo-url-input">Photo URL (optional)</label>
+      <input type="text" id="memory-photo-url-input" placeholder="https://...">
     </div>
 
     <div class="setting-row">
@@ -375,6 +470,123 @@
   </div>
 </div>
 
+<!-- ===================== ADD DAILY CONNECTION MODAL (Phase 2) ===================== -->
+<div class="overlay" id="dc-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dc-form-title">
+    <button class="close-btn" id="dc-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🤍 Daily Connection</p>
+    <h2 id="dc-form-title">Leave something little</h2>
+
+    <div class="setting-row">
+      <label for="dc-type-input">What is this?</label>
+      <select id="dc-type-input" class="full-w-select">
+        <option value="Today's little message">Today's little message</option>
+        <option value="Something I want you to know">Something I want you to know</option>
+        <option value="Today's highlight">Today's highlight</option>
+        <option value="Something that made me smile">Something that made me smile</option>
+        <option value="One thing I'm proud of today">One thing I'm proud of today</option>
+        <option value="Something I learned today">Something I learned today</option>
+      </select>
+    </div>
+
+    <div class="setting-row">
+      <label for="dc-text-input">Your message</label>
+      <textarea id="dc-text-input" rows="3" placeholder="Write it here..."></textarea>
+    </div>
+
+    <button class="btn btn-primary full-w" id="dc-save-btn">Leave it 🤍</button>
+  </div>
+</div>
+
+<!-- ===================== ADD ROUTINE MODAL (Phase 4) ===================== -->
+<div class="overlay" id="routine-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="routine-form-title">
+    <button class="close-btn" id="routine-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🔄 Routine</p>
+    <h2 id="routine-form-title">Create a routine</h2>
+
+    <div class="setting-row">
+      <label for="routine-name-input">Routine Name</label>
+      <input type="text" id="routine-name-input" placeholder="e.g. Morning Routine">
+    </div>
+
+    <div class="setting-row">
+      <label for="routine-icon-input">Icon (Emoji)</label>
+      <input type="text" id="routine-icon-input" placeholder="☀️" value="☀️" maxlength="2">
+    </div>
+
+    <div class="setting-row">
+      <label>Checklist Items (comma separated)</label>
+      <textarea id="routine-items-input" rows="3" placeholder="Wake up, Drink water, Stretch"></textarea>
+    </div>
+
+    <button class="btn btn-primary full-w" id="routine-save-btn">Save Routine</button>
+  </div>
+</div>
+
+<!-- ===================== ADD HABIT MODAL (Phase 5) ===================== -->
+<div class="overlay" id="habit-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="habit-form-title">
+    <button class="close-btn" id="habit-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🌱 Habit</p>
+    <h2 id="habit-form-title">Start a habit</h2>
+
+    <div class="setting-row">
+      <label for="habit-name-input">Habit Name</label>
+      <input type="text" id="habit-name-input" placeholder="e.g. Drink water">
+    </div>
+
+    <div class="setting-row">
+      <label for="habit-icon-input">Icon (Emoji)</label>
+      <input type="text" id="habit-icon-input" placeholder="💧" value="💧" maxlength="2">
+    </div>
+
+    <button class="btn btn-primary full-w" id="habit-save-btn">Save Habit</button>
+  </div>
+</div>
+
+<!-- ===================== ADD NOTE MODAL (Phase 7) ===================== -->
+<div class="overlay" id="note-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="note-form-title">
+    <button class="close-btn" id="note-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🤍 Note</p>
+    <h2 id="note-form-title">Leave a short note</h2>
+
+    <div class="setting-row">
+      <label for="note-text-input">Message</label>
+      <textarea id="note-text-input" rows="3" placeholder="Hope you're having a good day..."></textarea>
+    </div>
+
+    <button class="btn btn-primary full-w" id="note-save-btn">Leave Note</button>
+  </div>
+</div>
+
+<!-- ===================== ADD SHARED GOAL MODAL (Phase 8) ===================== -->
+<div class="overlay" id="shared-goal-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shared-goal-form-title">
+    <button class="close-btn" id="shared-goal-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🎯 Goal</p>
+    <h2 id="shared-goal-form-title">Start a shared goal</h2>
+
+    <div class="setting-row">
+      <label for="shared-goal-title-input">Goal Title</label>
+      <input type="text" id="shared-goal-title-input" placeholder="e.g. Complete project">
+    </div>
+
+    <div class="setting-row">
+      <label for="shared-goal-desc-input">Description</label>
+      <textarea id="shared-goal-desc-input" rows="2" placeholder="Details..."></textarea>
+    </div>
+
+    <div class="setting-row">
+      <label for="shared-goal-date-input">Target Date (optional)</label>
+      <input type="date" id="shared-goal-date-input">
+    </div>
+
+    <button class="btn btn-primary full-w" id="shared-goal-save-btn">Save Goal</button>
+  </div>
+</div>
+
 <!-- ===================== CONFIRM MODAL ===================== -->
 <div class="overlay" id="confirm-overlay" hidden>
   <div class="confirm-modal" role="alertdialog" aria-modal="true">
@@ -386,9 +598,38 @@
   </div>
 </div>
 
+<!-- ===================== SEARCH MODAL (Phase 10) ===================== -->
+<div class="overlay" id="search-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="search-title" style="height:90vh; display:flex; flex-direction:column;">
+    <button class="close-btn" id="search-close-btn" aria-label="Close">✕</button>
+    <p class="eyebrow">🔍 Search & Filter</p>
+    <h2 id="search-title">Find what you need</h2>
+
+    <div class="setting-row">
+      <input type="text" id="search-input" placeholder="Type a keyword..." style="width:100%; background:var(--bg-deep); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:10px; color:var(--text); font-size:1rem;">
+    </div>
+    
+    <div class="setting-row" style="display:flex; gap:10px; overflow-x:auto; padding-bottom:5px;">
+      <select id="filter-status" style="background:var(--bg-deep); color:var(--text); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:6px; font-size:.85rem;">
+        <option value="all">All Status</option>
+        <option value="completed">Completed</option>
+        <option value="active">Active</option>
+      </select>
+      <select id="filter-type" style="background:var(--bg-deep); color:var(--text); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:6px; font-size:.85rem;">
+        <option value="all">Everything</option>
+        <option value="tasks">Tasks</option>
+        <option value="notes">Notes</option>
+        <option value="memories">Memories</option>
+      </select>
+    </div>
+
+    <div id="search-results" style="flex:1; overflow-y:auto; margin-top:10px; display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
+</div>
+
 <!-- ===================== TOAST ===================== -->
 <div class="toast" id="toast" hidden></div>
 
-<script src="script.js"></script>
+<script type="module" src="script.js"></script>
 </body>
 </html>

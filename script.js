@@ -1,11 +1,27 @@
 "use strict";
 
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDDl5W8V582C1LBLdXrhO4J8hBpaSIxP1A",
+  authDomain: "our-little-space-6f128.firebaseapp.com",
+  projectId: "our-little-space-6f128",
+  storageBucket: "our-little-space-6f128.firebasestorage.app",
+  messagingSenderId: "380778121059",
+  appId: "1:380778121059:web:6970e03feaa38819f0b556",
+  measurementId: "G-R76FZ0NQDX"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
 /* =========================================================================
    APP_CONFIG — this is the ONE place Samiha needs to edit to personalize
    everything: his name, daily messages, memories, and the "letters".
    ========================================================================= */
 const APP_CONFIG = {
-  hisName: "friend",
+  hisName: "Abeeq",
   myName: "Samiha",
   relationship: "cousin + best friend + crime partner",
 
@@ -124,6 +140,11 @@ const StorageManager = (() => {
       const json = JSON.stringify(value);
       if (available) localStorage.setItem(k, json);
       else memoryFallback[k] = json;
+      
+      // Hook for Firebase sync
+      if (typeof SyncManager !== "undefined" && SyncManager.isReady()) {
+        SyncManager.onLocalSave(key, value);
+      }
     } catch (e) {
       console.error("StorageManager.save failed:", e);
     }
@@ -194,8 +215,9 @@ const StorageManager = (() => {
    ========================================================================= */
 const DEFAULT_PROFILE = {
   hisName: APP_CONFIG.hisName,
-  theme: "night",
-  autoTheme: true,
+  identity: "me", // "me" or "him"
+  theme: "her", // Changed default to "her"
+  autoTheme: false,
   sound: true,
   animations: true,
   reducedMotion: false
@@ -214,6 +236,79 @@ let nightCheckins = StorageManager.load("nightCheckins", {});  // {"YYYY-MM-DD":
 let notifPrefs = Object.assign({}, DEFAULT_NOTIF_PREFS, StorageManager.load("notifPrefs", {}));
 let todayFocus = StorageManager.load("todayFocus", {});        // {date, text}
 let userMemories = StorageManager.load("userMemories", []);    // memories added live in the app
+let dailyConnections = StorageManager.load("dailyConnections", []); // Phase 2: daily connections
+let userRoutines = StorageManager.load("userRoutines", []);    // Phase 4: routines
+let userHabits = StorageManager.load("userHabits", []);        // Phase 5: habits
+let weeklyGoals = StorageManager.load("weeklyGoals", []);      // Phase 6: weekly goals
+let sharedUpdates = StorageManager.load("sharedUpdates", { mine: "", his: "" }); // Phase 7: updates
+let sharedNotes = StorageManager.load("sharedNotes", []);      // Phase 7: notes
+let sharedGoals = StorageManager.load("sharedGoals", []);      // Phase 8: shared goals
+
+/* =========================================================================
+   SYNC MANAGER (Phase 13)
+   ========================================================================= */
+const SYNC_KEYS = ["sharedNotes", "sharedUpdates", "sharedGoals", "dailyConnections", "userMemories"];
+const SyncManager = (() => {
+  let isReady = false;
+  let isReceiving = false;
+  let docRef = doc(db, "coupleData", "shared");
+
+  function init() {
+    onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (data.lastUpdatedBy === profile.identity) return; // Ignore our own writes
+        
+        isReceiving = true;
+        let needsRender = false;
+        
+        if (data.sharedNotes) { sharedNotes = data.sharedNotes; StorageManager.save("sharedNotes", sharedNotes); needsRender = true; }
+        if (data.sharedUpdates) { 
+          // Map "his" to "mine" based on who we are?
+          // If the other person sent it, their "mine" is our "his".
+          sharedUpdates.his = data.sharedUpdates.mine || "";
+          StorageManager.save("sharedUpdates", sharedUpdates); 
+          needsRender = true; 
+        }
+        if (data.sharedGoals) { sharedGoals = data.sharedGoals; StorageManager.save("sharedGoals", sharedGoals); needsRender = true; }
+        if (data.dailyConnections) { dailyConnections = data.dailyConnections; StorageManager.save("dailyConnections", dailyConnections); needsRender = true; }
+        if (data.userMemories) { userMemories = data.userMemories; StorageManager.save("userMemories", userMemories); needsRender = true; }
+        
+        isReceiving = false;
+        
+        if (needsRender) {
+          renderSharedNotes();
+          renderSharedUpdates();
+          renderSharedGoals();
+          renderDailyConnections();
+          renderMemories();
+        }
+      }
+    });
+    isReady = true;
+  }
+
+  function onLocalSave(key, value) {
+    if (!isReady || isReceiving) return;
+    if (SYNC_KEYS.includes(key)) {
+      const payload = {
+        lastUpdatedBy: profile.identity,
+        timestamp: Date.now()
+      };
+      
+      // If saving sharedUpdates, only push "mine", it becomes the other's "his"
+      if (key === "sharedUpdates") {
+        payload[key] = { mine: value.mine };
+      } else {
+        payload[key] = value;
+      }
+      
+      setDoc(docRef, payload, { merge: true }).catch(e => console.error("Firebase sync error:", e));
+    }
+  }
+
+  return { init, onLocalSave, isReady: () => isReady };
+})();
 
 if (!tasks) {
   tasks = [
@@ -232,6 +327,7 @@ function mkTask(title, category, opts = {}) {
     priority: opts.priority || "normal",
     reminderTime: opts.reminderTime || null,
     repeat: opts.repeat !== undefined ? opts.repeat : true,
+    visibility: opts.visibility || "private",
     createdAt: Date.now()
   };
 }
@@ -304,7 +400,12 @@ function playSound(type) {
 
 function applyTheme() {
   let theme = profile.theme;
-  if (profile.autoTheme) {
+  
+  // Enforce identity themes
+  if (profile.identity === "me") theme = "her"; // Changed from "black-pink" to "her"
+  if (profile.identity === "him") theme = "him";
+  
+  if (profile.autoTheme && profile.identity !== "me" && profile.identity !== "him") {
     const hour = new Date().getHours();
     if (hour >= 19 || hour < 6) theme = "night";
   }
@@ -321,6 +422,7 @@ function applyMotionPrefs() {
 const NAV_ITEMS = [
   { id: "home", label: "Home", emoji: "🏠" },
   { id: "today", label: "Today", emoji: "🌱" },
+  { id: "week", label: "Week", emoji: "📅" },
   { id: "cards", label: "Cards", emoji: "💌" },
   { id: "memories", label: "Memories", emoji: "📸" },
   { id: "us", label: "Us", emoji: "🤍" }
@@ -353,7 +455,8 @@ function switchView(id) {
   $all(".topnav-links button").forEach((b) => b.classList.toggle("active", b.dataset.view === id));
   window.scrollTo({ top: 0, behavior: profile.animations ? "smooth" : "auto" });
   if (id === "today") renderToday();
-  if (id === "us") { renderWeekStats(); renderMoodHistory(); }
+  if (id === "week") renderWeekView();
+  if (id === "us") { renderWeekStats(); renderMoodHistory(); renderSharedUpdates(); renderSharedNotes(); renderSharedGoals(); }
 }
 
 /* =========================================================================
@@ -365,7 +468,10 @@ function renderHome() {
   if (hour < 12) timeWord = "Good morning";
   else if (hour < 18) timeWord = "Good afternoon";
   $("#home-greeting-time").textContent = timeWord;
-  $("#home-greeting").textContent = `Hey, ${profile.hisName}. 🤍`;
+  
+  // Show different greeting based on identity
+  const greeting = profile.identity === "me" ? "Hey, beautiful. 🤍" : `Hey, ${profile.hisName}. 🤍`;
+  $("#home-greeting").textContent = greeting;
 
   const drawer = $("#mood-drawer");
   drawer.innerHTML = "";
@@ -377,6 +483,70 @@ function renderHome() {
     card.addEventListener("click", () => openMoodModal(m));
     drawer.appendChild(card);
   });
+  
+  renderSmartDailyCard();
+  renderDailyConnections();
+}
+
+/* =========================================================================
+   SMART DAILY CARD (Phase 11)
+   ========================================================================= */
+function renderSmartDailyCard() {
+  const statsDiv = $("#smart-daily-stats");
+  if (!statsDiv) return;
+  
+  const todayStr = todayKey();
+  
+  // Tasks
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter(t => t.completed).length;
+  
+  // Routines
+  let totalRoutineItems = 0;
+  let completedRoutineItems = 0;
+  userRoutines.forEach(r => {
+    totalRoutineItems += r.items.length;
+    completedRoutineItems += r.items.filter(i => i.completed).length;
+  });
+  
+  // Habits
+  const totalHabits = userHabits.length;
+  const completedHabits = userHabits.filter(h => (h.completions || {})[todayStr]).length;
+  
+  let html = "";
+  
+  if (totalTasks > 0) {
+    html += `
+      <div class="sd-stat-row">
+        <span class="sd-stat-label">Tasks</span>
+        <span class="sd-stat-val">${completedTasks} / ${totalTasks} done</span>
+      </div>
+    `;
+  }
+  
+  if (totalRoutineItems > 0) {
+    html += `
+      <div class="sd-stat-row">
+        <span class="sd-stat-label">Routines</span>
+        <span class="sd-stat-val">${completedRoutineItems} / ${totalRoutineItems} steps done</span>
+      </div>
+    `;
+  }
+  
+  if (totalHabits > 0) {
+    html += `
+      <div class="sd-stat-row">
+        <span class="sd-stat-label">Habits</span>
+        <span class="sd-stat-val">${completedHabits} / ${totalHabits} done</span>
+      </div>
+    `;
+  }
+  
+  if (html === "") {
+    statsDiv.innerHTML = `<p class="tiny-note" style="margin:0;">No activities tracked today yet.</p>`;
+  } else {
+    statsDiv.innerHTML = html;
+  }
 }
 
 /* Track recent mood picks to gently notice a string of low moods */
@@ -457,6 +627,63 @@ function triggerSurprise() {
 }
 
 /* =========================================================================
+   DAILY CONNECTION (Phase 2)
+   ========================================================================= */
+function renderDailyConnections() {
+  const feed = $("#daily-connection-feed");
+  if (!feed) return;
+  feed.innerHTML = "";
+  
+  if (!dailyConnections.length) {
+    feed.innerHTML = `<div class="empty-state" style="padding:10px;"><span class="ee">🤍</span>No updates yet. Leave something little.</div>`;
+    return;
+  }
+  
+  // Show newest first, up to 10 maybe
+  const toShow = dailyConnections.slice().reverse().slice(0, 10);
+  toShow.forEach(dc => {
+    const el = document.createElement("div");
+    el.className = "dc-item";
+    const dateStr = new Date(dc.timestamp).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    el.innerHTML = `
+      <p class="dc-item-type">${escapeHtml(dc.type)}</p>
+      <p class="dc-item-text">${escapeHtml(dc.text)}</p>
+      <p class="dc-item-meta">${dateStr}</p>
+    `;
+    feed.appendChild(el);
+  });
+}
+
+function openDcForm() {
+  $("#dc-type-input").selectedIndex = 0;
+  $("#dc-text-input").value = "";
+  $("#dc-form-overlay").hidden = false;
+}
+function closeDcForm() {
+  $("#dc-form-overlay").hidden = true;
+}
+function saveDcForm() {
+  const text = $("#dc-text-input").value.trim();
+  if (!text) {
+    showToast("Write something first 🤍");
+    return;
+  }
+  const type = $("#dc-type-input").value;
+  
+  dailyConnections.push({
+    id: "dc_" + Math.random().toString(36).slice(2, 10),
+    type: type,
+    text: text,
+    timestamp: Date.now()
+  });
+  StorageManager.save("dailyConnections", dailyConnections);
+  
+  closeDcForm();
+  renderDailyConnections();
+  showToast("Left a little note 🤍");
+}
+
+/* =========================================================================
    MEMORIES
    ========================================================================= */
 function renderMemories() {
@@ -518,70 +745,24 @@ function renderMemories() {
 }
 
 /* --- Add-memory form --- */
-let pendingMemoryImage = null;
 
 function openMemoryForm() {
   $("#memory-title-input").value = "";
   $("#memory-date-input").value = todayKey();
   $("#memory-text-input").value = "";
   $("#memory-caption-input").value = "";
-  $("#memory-photo-input").value = "";
-  pendingMemoryImage = null;
-  $("#memory-photo-preview").hidden = true;
-  $("#memory-photo-placeholder").hidden = false;
+  $("#memory-photo-url-input").value = "";
   $("#memory-form-overlay").hidden = false;
 }
 function closeMemoryForm() { $("#memory-form-overlay").hidden = true; }
 
-/* Downscale + compress the chosen photo client-side so it stays small in localStorage */
-function compressImage(file, maxDim = 1000, quality = 0.75) {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) { reject(new Error("Not an image")); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
-          else { width = Math.round((width * maxDim) / height); height = maxDim; }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
-        try {
-          resolve(canvas.toDataURL("image/jpeg", quality));
-        } catch (e) { reject(e); }
-      };
-      img.onerror = () => reject(new Error("Couldn't read that image"));
-      img.src = reader.result;
-    };
-    reader.onerror = () => reject(new Error("Couldn't read that file"));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function handleMemoryPhotoChosen(file) {
-  if (!file) return;
-  try {
-    showToast("Adding photo...");
-    const dataUrl = await compressImage(file);
-    pendingMemoryImage = dataUrl;
-    const preview = $("#memory-photo-preview");
-    preview.src = dataUrl;
-    preview.hidden = false;
-    $("#memory-photo-placeholder").hidden = true;
-  } catch (e) {
-    showToast("Couldn't use that photo — try a different one.");
-  }
-}
-
 function saveMemoryFromForm() {
   const title = $("#memory-title-input").value.trim();
   const text = $("#memory-text-input").value.trim();
-  if (!title && !text && !pendingMemoryImage) {
-    showToast("Add at least a title or a photo first.");
+  const photoUrl = $("#memory-photo-url-input").value.trim();
+  
+  if (!title && !text && !photoUrl) {
+    showToast("Add at least a title, text, or a photo first.");
     return;
   }
   const mem = {
@@ -590,7 +771,7 @@ function saveMemoryFromForm() {
     date: $("#memory-date-input").value || todayKey(),
     text,
     caption: $("#memory-caption-input").value.trim(),
-    image: pendingMemoryImage
+    image: photoUrl || null
   };
   try {
     userMemories.push(mem);
@@ -606,13 +787,688 @@ function saveMemoryFromForm() {
 }
 
 /* =========================================================================
-   TODAY / TASKS
+   TODAY / TASKS & ROUTINES (Phase 4)
    ========================================================================= */
 const CATEGORY_META = {
   gym: { label: "🏋️ Gym", icon: "🏋️" },
-  work: { label: "💼 Work", icon: "💼" },
+  office: { label: "💼 Office", icon: "💼" },
+  other_work: { label: "🛠 Other Work", icon: "🛠" },
+  work: { label: "💻 Work", icon: "💻" },
+  study: { label: "📚 Study", icon: "📚" },
+  learning: { label: "🧠 Learning", icon: "🧠" },
+  home: { label: "🏠 Home", icon: "🏠" },
+  exercise: { label: "🏃 Exercise", icon: "🏃" },
+  self_care: { label: "🧴 Self Care", icon: "🧴" },
   personal: { label: "🌱 Personal", icon: "🌱" }
 };
+
+/* --- Routines (Phase 4) --- */
+let editingRoutineId = null;
+
+function renderRoutines() {
+  const list = $("#routines-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!userRoutines.length) {
+    list.innerHTML = `<p class="tiny-note" style="margin-top:0;">No routines yet.</p>`;
+    return;
+  }
+  
+  userRoutines.forEach(r => {
+    const card = document.createElement("div");
+    card.className = "routine-card";
+    
+    const completedCount = r.items.filter(i => i.completed).length;
+    const totalCount = r.items.length;
+    const progressPct = totalCount ? (completedCount / totalCount) * 100 : 0;
+    
+    card.innerHTML = `
+      <div class="routine-header">
+        <h3 class="routine-title"><span>${escapeHtml(r.icon)}</span> ${escapeHtml(r.name)}</h3>
+        <span style="font-size:0.75rem; color:var(--text-muted);">${completedCount}/${totalCount}</span>
+      </div>
+      <div class="routine-progress-wrap">
+        <div class="routine-progress-bar" style="width:${progressPct}%"></div>
+      </div>
+      <div class="routine-items">
+        ${r.items.map((item, idx) => `
+          <div class="routine-item ${item.completed ? 'done' : ''}">
+            <button class="r-check" data-rid="${r.id}" data-iidx="${idx}">✓</button>
+            <span class="r-text">${escapeHtml(item.text)}</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="routine-actions">
+        <button class="r-edit" data-rid="${r.id}">Edit</button>
+        <button class="r-del" data-rid="${r.id}">Delete</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+  
+  // Event listeners for routine cards
+  $all(".r-check").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const rid = btn.dataset.rid;
+      const idx = parseInt(btn.dataset.iidx, 10);
+      const routine = userRoutines.find(x => x.id === rid);
+      if (routine && routine.items[idx]) {
+        routine.items[idx].completed = !routine.items[idx].completed;
+        StorageManager.save("userRoutines", userRoutines);
+        renderRoutines();
+      }
+    });
+  });
+  $all(".r-edit").forEach(btn => {
+    btn.addEventListener("click", () => openRoutineForm(btn.dataset.rid));
+  });
+  $all(".r-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (await confirmDialog("Delete this routine?")) {
+        userRoutines = userRoutines.filter(x => x.id !== btn.dataset.rid);
+        StorageManager.save("userRoutines", userRoutines);
+        renderRoutines();
+      }
+    });
+  });
+}
+
+function openRoutineForm(rid = null) {
+  editingRoutineId = rid;
+  if (rid) {
+    const routine = userRoutines.find(x => x.id === rid);
+    $("#routine-form-title").textContent = "Edit Routine";
+    $("#routine-name-input").value = routine.name;
+    $("#routine-icon-input").value = routine.icon;
+    $("#routine-items-input").value = routine.items.map(i => i.text).join(", ");
+  } else {
+    $("#routine-form-title").textContent = "Create a Routine";
+    $("#routine-name-input").value = "";
+    $("#routine-icon-input").value = "☀️";
+    $("#routine-items-input").value = "";
+  }
+  $("#routine-form-overlay").hidden = false;
+}
+
+function closeRoutineForm() {
+  $("#routine-form-overlay").hidden = true;
+  editingRoutineId = null;
+}
+
+function saveRoutineForm() {
+  const name = $("#routine-name-input").value.trim();
+  const icon = $("#routine-icon-input").value.trim() || "☀️";
+  const itemsText = $("#routine-items-input").value;
+  if (!name) { showToast("Name is required"); return; }
+  
+  const items = itemsText.split(",").map(i => i.trim()).filter(i => i).map(i => ({ text: i, completed: false }));
+  
+  if (editingRoutineId) {
+    const routine = userRoutines.find(x => x.id === editingRoutineId);
+    if (routine) {
+      routine.name = name;
+      routine.icon = icon;
+      // Merge items gently keeping completed status if names match
+      routine.items = items.map(newItem => {
+        const existing = routine.items.find(oldItem => oldItem.text === newItem.text);
+        return existing ? existing : newItem;
+      });
+    }
+  } else {
+    userRoutines.push({
+      id: "r_" + Math.random().toString(36).slice(2, 10),
+      name, icon, items
+    });
+  }
+  
+  StorageManager.save("userRoutines", userRoutines);
+  closeRoutineForm();
+  renderRoutines();
+}
+
+/* --- Habits (Phase 5) --- */
+function getStartOfWeek(date) {
+  const d = new Date(date);
+  const day = d.getDay() || 7; // Get day of week, where Mon=1...Sun=7
+  if (day !== 1) d.setHours(-24 * (day - 1));
+  return d;
+}
+
+function renderHabits() {
+  const list = $("#habits-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!userHabits.length) {
+    list.innerHTML = `<p class="tiny-note" style="margin-top:0;">No habits yet.</p>`;
+    return;
+  }
+  
+  const today = new Date();
+  const todayStr = todayKey(today);
+  const startOfWeek = getStartOfWeek(today);
+  const weekDays = [];
+  for (let i=0; i<7; i++) {
+    const d = new Date(startOfWeek);
+    d.setDate(d.getDate() + i);
+    weekDays.push(d);
+  }
+  
+  userHabits.forEach(h => {
+    // calculate current & best streak
+    // keys in h.completions are YYYY-MM-DD
+    let currentStreak = 0;
+    let bestStreak = h.bestStreak || 0;
+    
+    // sort completed days
+    const completedDays = Object.keys(h.completions || {}).sort((a,b) => b.localeCompare(a));
+    
+    if (completedDays.length > 0) {
+      const msPerDay = 24*60*60*1000;
+      let checkDate = new Date(todayStr); // start checking from today
+      
+      if (!h.completions[todayStr] && completedDays.length > 0) {
+        // if today is not completed, check if yesterday was
+        const yesterday = new Date(todayStr);
+        yesterday.setDate(yesterday.getDate() - 1);
+        checkDate = yesterday;
+      }
+      
+      let checkStr = todayKey(checkDate);
+      while (h.completions[checkStr]) {
+        currentStreak++;
+        checkDate.setDate(checkDate.getDate() - 1);
+        checkStr = todayKey(checkDate);
+      }
+      
+      if (currentStreak > bestStreak) {
+        bestStreak = currentStreak;
+        h.bestStreak = bestStreak;
+      }
+    }
+    
+    // Calculate weekly completion this week
+    const weeklyCount = weekDays.filter(d => (h.completions || {})[todayKey(d)]).length;
+    
+    const card = document.createElement("div");
+    card.className = "habit-card";
+    
+    const daysHtml = weekDays.map(d => {
+      const dStr = todayKey(d);
+      const isDone = (h.completions || {})[dStr];
+      const isToday = dStr === todayStr;
+      return `
+        <div class="habit-day ${isToday ? 'today' : ''}">
+          <span>${d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+          <button class="${isDone ? 'done' : ''}" data-hid="${h.id}" data-date="${dStr}">${isDone ? '✓' : ''}</button>
+        </div>
+      `;
+    }).join("");
+    
+    card.innerHTML = `
+      <div class="habit-header">
+        <h3 class="habit-title"><span>${escapeHtml(h.icon)}</span> ${escapeHtml(h.name)}</h3>
+        <div class="habit-stats">
+          <div class="habit-stat">Streak: <span>${currentStreak}</span></div>
+          <div class="habit-stat">Best: <span>${bestStreak}</span></div>
+        </div>
+      </div>
+      <div class="habit-week">
+        ${daysHtml}
+      </div>
+      <div class="habit-actions">
+        <button class="h-del" data-hid="${h.id}">Delete</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+  
+  $all(".habit-day button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const hid = btn.dataset.hid;
+      const dStr = btn.dataset.date;
+      const habit = userHabits.find(x => x.id === hid);
+      if (habit) {
+        if (!habit.completions) habit.completions = {};
+        if (habit.completions[dStr]) {
+          delete habit.completions[dStr];
+        } else {
+          habit.completions[dStr] = true;
+          if (dStr === todayKey()) playSound("success");
+        }
+        StorageManager.save("userHabits", userHabits);
+        renderHabits();
+      }
+    });
+  });
+  
+  $all(".h-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (await confirmDialog("Delete this habit?")) {
+        userHabits = userHabits.filter(x => x.id !== btn.dataset.hid);
+        StorageManager.save("userHabits", userHabits);
+        renderHabits();
+      }
+    });
+  });
+}
+
+function openHabitForm() {
+  $("#habit-name-input").value = "";
+  $("#habit-icon-input").value = "💧";
+  $("#habit-form-overlay").hidden = false;
+}
+function closeHabitForm() {
+  $("#habit-form-overlay").hidden = true;
+}
+function saveHabitForm() {
+  const name = $("#habit-name-input").value.trim();
+  const icon = $("#habit-icon-input").value.trim() || "💧";
+  if (!name) { showToast("Name is required"); return; }
+  
+  userHabits.push({
+    id: "h_" + Math.random().toString(36).slice(2, 10),
+    name, icon, completions: {}, bestStreak: 0
+  });
+  StorageManager.save("userHabits", userHabits);
+  closeHabitForm();
+  renderHabits();
+}
+
+/* =========================================================================
+   WEEK VIEW (Phase 6)
+   ========================================================================= */
+function renderWeekView() {
+  renderWeeklyGoals();
+  renderWeekDays();
+}
+
+function renderWeeklyGoals() {
+  const list = $("#weekly-goals-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!weeklyGoals.length) {
+    list.innerHTML = `<p class="tiny-note" style="margin-top:0;">No goals set for this week.</p>`;
+    return;
+  }
+  
+  weeklyGoals.forEach(g => {
+    const el = document.createElement("div");
+    el.className = "weekly-goal-item " + (g.completed ? "done" : "");
+    el.innerHTML = `
+      <button class="wg-check" data-gid="${g.id}">✓</button>
+      <span class="wg-title">${escapeHtml(g.text)}</span>
+      <button class="weekly-goal-del" data-gid="${g.id}">🗑️</button>
+    `;
+    list.appendChild(el);
+  });
+  
+  $all(".wg-check").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const g = weeklyGoals.find(x => x.id === btn.dataset.gid);
+      if (g) {
+        g.completed = !g.completed;
+        StorageManager.save("weeklyGoals", weeklyGoals);
+        renderWeeklyGoals();
+      }
+    });
+  });
+  $all(".weekly-goal-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (await confirmDialog("Delete this goal?")) {
+        weeklyGoals = weeklyGoals.filter(x => x.id !== btn.dataset.gid);
+        StorageManager.save("weeklyGoals", weeklyGoals);
+        renderWeeklyGoals();
+      }
+    });
+  });
+}
+
+function renderWeekDays() {
+  const container = $("#week-days-container");
+  if (!container) return;
+  container.innerHTML = "";
+  
+  const today = new Date();
+  const startOfWeek = getStartOfWeek(today);
+  const weekDays = [];
+  for (let i=0; i<7; i++) {
+    const d = new Date(startOfWeek);
+    d.setDate(d.getDate() + i);
+    weekDays.push(d);
+  }
+  
+  weekDays.forEach(d => {
+    const card = document.createElement("div");
+    card.className = "week-day-card";
+    const isToday = todayKey(d) === todayKey();
+    
+    // gather things for this day
+    const dayStr = todayKey(d);
+    const dayTasks = completionLog.filter(c => c.date === dayStr);
+    const dayHabits = userHabits.filter(h => (h.completions || {})[dayStr]);
+    
+    let itemsHtml = "";
+    if (dayTasks.length === 0 && dayHabits.length === 0 && !isToday) {
+      itemsHtml = `<p class="tiny-note" style="margin:0;">No activity.</p>`;
+    } else {
+      if (isToday) itemsHtml += `<p class="tiny-note" style="margin-bottom:4px; color:var(--accent-lamp);">Today</p>`;
+      dayTasks.forEach(t => {
+        itemsHtml += `<div class="weekly-goal-item"><span style="color:var(--text-muted);">✓</span> <span>${escapeHtml(t.title)}</span></div>`;
+      });
+      dayHabits.forEach(h => {
+        itemsHtml += `<div class="weekly-goal-item"><span style="color:var(--text-muted);">🌱</span> <span>${escapeHtml(h.name)}</span></div>`;
+      });
+    }
+    
+    card.innerHTML = `
+      <h3 class="week-day-title">${d.toLocaleDateString(undefined, { weekday: 'long' })}</h3>
+      <div class="week-day-items">
+        ${itemsHtml}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+/* =========================================================================
+   SHARED UPDATES & NOTES (Phase 7)
+   ========================================================================= */
+function renderSharedUpdates() {
+  const myInput = $("#my-update-input");
+  const myText = $("#my-update-text");
+  const hisText = $("#his-update-text");
+  
+  if (!myInput) return;
+  
+  // Update labels based on identity
+  const myLabel = $("#my-update-input").closest(".update-box").querySelector(".eyebrow");
+  if (myLabel) {
+    myLabel.textContent = profile.identity === "me" ? "🌸 MY UPDATE" : "💙 MY UPDATE";
+  }
+  
+  const hisLabel = $("#his-update-text").closest(".update-box").querySelector(".eyebrow");
+  if (hisLabel) {
+    hisLabel.textContent = profile.identity === "me" ? "💙 HIS UPDATE" : "🌸 HER UPDATE";
+  }
+  
+  if (sharedUpdates.mine) {
+    myText.textContent = sharedUpdates.mine;
+    myText.hidden = false;
+    myInput.hidden = true;
+  } else {
+    myText.hidden = true;
+    myInput.hidden = false;
+  }
+  
+  if (sharedUpdates.his) {
+    hisText.textContent = sharedUpdates.his;
+    hisText.style.fontStyle = "normal";
+    hisText.style.color = "var(--text)";
+  } else {
+    const name = profile.identity === "me" ? "Abeeq" : "Samiha";
+    hisText.textContent = `${name} hasn't updated yet...`;
+    hisText.style.fontStyle = "italic";
+    hisText.style.color = "var(--text-muted)";
+  }
+}
+
+function renderSharedNotes() {
+  const list = $("#shared-notes-list");
+  if (!list) return;
+  list.innerHTML = "";
+  
+  if (!sharedNotes.length) {
+    list.innerHTML = `<p class="tiny-note" style="margin:0;">No notes left yet.</p>`;
+    return;
+  }
+  
+  sharedNotes.forEach(n => {
+    const el = document.createElement("div");
+    el.className = "shared-note-item";
+    const dStr = new Date(n.timestamp).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+    const fromDisplay = n.from === "Me" ? (profile.identity === "me" ? "🌸 Me" : "💙 Me") : n.from;
+    el.innerHTML = `
+      <div class="shared-note-meta">
+        <span>From ${escapeHtml(fromDisplay)}</span>
+        <span>${dStr}</span>
+      </div>
+      <p class="shared-note-text">${escapeHtml(n.text)}</p>
+      <div class="shared-note-actions">
+        <button class="sn-del" data-nid="${n.id}">Delete</button>
+      </div>
+    `;
+    list.appendChild(el);
+  });
+  
+  $all(".sn-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (await confirmDialog("Delete this note?")) {
+        sharedNotes = sharedNotes.filter(x => x.id !== btn.dataset.nid);
+        StorageManager.save("sharedNotes", sharedNotes);
+        renderSharedNotes();
+      }
+    });
+  });
+}
+
+function openNoteForm() {
+  $("#note-text-input").value = "";
+  $("#note-form-overlay").hidden = false;
+}
+function closeNoteForm() {
+  $("#note-form-overlay").hidden = true;
+}
+function saveNoteForm() {
+  const text = $("#note-text-input").value.trim();
+  if (!text) { showToast("Write something first"); return; }
+  
+  sharedNotes.push({
+    id: "sn_" + Math.random().toString(36).slice(2, 10),
+    text,
+    from: "Me",
+    timestamp: Date.now()
+  });
+  StorageManager.save("sharedNotes", sharedNotes);
+  closeNoteForm();
+  renderSharedNotes();
+}
+
+/* =========================================================================
+   SEARCH (Phase 10)
+   ========================================================================= */
+function openSearch() {
+  $("#search-input").value = "";
+  $("#filter-status").value = "all";
+  $("#filter-type").value = "all";
+  $("#search-results").innerHTML = `<div class="empty-state">Type something to search.</div>`;
+  $("#search-overlay").hidden = false;
+  $("#search-input").focus();
+}
+
+function closeSearch() {
+  $("#search-overlay").hidden = true;
+}
+
+function performSearch() {
+  const query = $("#search-input").value.toLowerCase().trim();
+  const statusFilter = $("#filter-status").value;
+  const typeFilter = $("#filter-type").value;
+  const resultsDiv = $("#search-results");
+  
+  if (!query && statusFilter === "all" && typeFilter === "all") {
+    resultsDiv.innerHTML = `<div class="empty-state">Type something to search.</div>`;
+    return;
+  }
+  
+  let results = [];
+  
+  // Tasks
+  if (typeFilter === "all" || typeFilter === "tasks") {
+    tasks.forEach(t => {
+      if (statusFilter === "completed" && !t.completed) return;
+      if (statusFilter === "active" && t.completed) return;
+      
+      if (query && !t.title.toLowerCase().includes(query) && !t.category.toLowerCase().includes(query)) return;
+      
+      results.push({
+        type: "Task",
+        title: t.title,
+        text: `Category: ${t.category}`,
+        completed: t.completed,
+        timestamp: t.createdAt
+      });
+    });
+  }
+  
+  // Notes
+  if (typeFilter === "all" || typeFilter === "notes") {
+    sharedNotes.forEach(n => {
+      if (statusFilter === "completed" || statusFilter === "active") return; // Status doesn't apply
+      if (query && !n.text.toLowerCase().includes(query) && !n.from.toLowerCase().includes(query)) return;
+      
+      results.push({
+        type: "Note",
+        title: `From ${n.from}`,
+        text: n.text,
+        completed: false,
+        timestamp: n.timestamp
+      });
+    });
+  }
+  
+  // Memories
+  if (typeFilter === "all" || typeFilter === "memories") {
+    const configMemories = APP_CONFIG.memories.map((m) => Object.assign({ fromConfig: true }, m));
+    const allMems = [...userMemories, ...configMemories];
+    
+    allMems.forEach(m => {
+      if (statusFilter === "completed" || statusFilter === "active") return; // Status doesn't apply
+      const textToSearch = `${m.title || ''} ${m.text || ''} ${m.caption || ''}`.toLowerCase();
+      if (query && !textToSearch.includes(query)) return;
+      
+      results.push({
+        type: "Memory",
+        title: m.title || "Untitled",
+        text: m.text || m.caption || "",
+        completed: false,
+        timestamp: m.fromConfig ? 0 : (m.createdAt || 0)
+      });
+    });
+  }
+  
+  if (results.length === 0) {
+    resultsDiv.innerHTML = `<div class="empty-state">No results found.</div>`;
+    return;
+  }
+  
+  resultsDiv.innerHTML = "";
+  results.forEach(r => {
+    const el = document.createElement("div");
+    el.className = "search-result-item";
+    el.innerHTML = `
+      <p class="sr-type">${r.type}</p>
+      <p class="sr-title ${r.completed ? 'sr-completed' : ''}">${escapeHtml(r.title)}</p>
+      ${r.text ? `<p class="sr-text">${escapeHtml(r.text)}</p>` : ''}
+    `;
+    resultsDiv.appendChild(el);
+  });
+}
+
+/* =========================================================================
+   SHARED GOALS (Phase 8)
+   ========================================================================= */
+function renderSharedGoals() {
+  const list = $("#shared-goals-list");
+  if (!list) return;
+  list.innerHTML = "";
+  
+  if (!sharedGoals.length) {
+    list.innerHTML = `<p class="tiny-note" style="margin:0;">No shared goals yet.</p>`;
+    return;
+  }
+  
+  sharedGoals.forEach(g => {
+    const el = document.createElement("div");
+    el.className = "shared-goal-card";
+    const dateStr = g.targetDate ? new Date(g.targetDate).toLocaleDateString(undefined, {month:'short', day:'numeric'}) : "No date";
+    
+    el.innerHTML = `
+      <div class="shared-goal-header">
+        <div>
+          <h3 class="shared-goal-title">${escapeHtml(g.title)}</h3>
+          <p class="shared-goal-meta">By ${escapeHtml(g.createdBy)} • Target: ${dateStr}</p>
+        </div>
+      </div>
+      <p class="shared-goal-desc">${escapeHtml(g.description)}</p>
+      
+      <div class="shared-goal-progress-wrap">
+        <div class="sg-progress-track">
+          <div class="sg-progress-bar" style="width:${g.progress}%"></div>
+        </div>
+        <div class="sg-progress-text">${g.progress}%</div>
+      </div>
+      
+      <div class="shared-goal-actions">
+        <div class="sg-btn-group">
+          <button class="sg-prog-btn" data-gid="${g.id}" data-val="-10">-10%</button>
+          <button class="sg-prog-btn" data-gid="${g.id}" data-val="10">+10%</button>
+        </div>
+        <button class="sg-del" data-gid="${g.id}">Delete</button>
+      </div>
+    `;
+    list.appendChild(el);
+  });
+  
+  $all(".sg-prog-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const g = sharedGoals.find(x => x.id === btn.dataset.gid);
+      if (g) {
+        g.progress = Math.max(0, Math.min(100, g.progress + parseInt(btn.dataset.val, 10)));
+        StorageManager.save("sharedGoals", sharedGoals);
+        renderSharedGoals();
+        if (g.progress === 100) playSound("success");
+      }
+    });
+  });
+  
+  $all(".sg-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (await confirmDialog("Delete this shared goal?")) {
+        sharedGoals = sharedGoals.filter(x => x.id !== btn.dataset.gid);
+        StorageManager.save("sharedGoals", sharedGoals);
+        renderSharedGoals();
+      }
+    });
+  });
+}
+
+function openSharedGoalForm() {
+  $("#shared-goal-title-input").value = "";
+  $("#shared-goal-desc-input").value = "";
+  $("#shared-goal-date-input").value = "";
+  $("#shared-goal-form-overlay").hidden = false;
+}
+function closeSharedGoalForm() {
+  $("#shared-goal-form-overlay").hidden = true;
+}
+function saveSharedGoalForm() {
+  const title = $("#shared-goal-title-input").value.trim();
+  const desc = $("#shared-goal-desc-input").value.trim();
+  const targetDate = $("#shared-goal-date-input").value;
+  if (!title) { showToast("Title is required"); return; }
+  
+  sharedGoals.push({
+    id: "sg_" + Math.random().toString(36).slice(2, 10),
+    title,
+    description: desc,
+    progress: 0,
+    targetDate,
+    createdBy: "Me" // simple logic since no auth
+  });
+  StorageManager.save("sharedGoals", sharedGoals);
+  closeSharedGoalForm();
+  renderSharedGoals();
+}
 
 function renderToday() {
   const d = new Date();
@@ -621,6 +1477,8 @@ function renderToday() {
   const focus = todayFocus.date === todayKey() ? todayFocus.text : "";
   $("#today-focus-input").value = focus || "";
 
+  renderRoutines();
+  renderHabits();
   renderTaskGroups();
   renderTinyWorld();
   renderReminderCardText();
@@ -635,17 +1493,25 @@ function renderTaskGroups() {
     const meta = CATEGORY_META[cat];
     const list = tasks.filter((t) => t.category === cat);
     group.innerHTML = `<p class="task-group-title">${meta.label}</p><div class="task-list" data-cat="${cat}"></div>
-      <div class="add-task-row"><input type="text" placeholder="Add a ${cat} task..." data-add-cat="${cat}"><button data-add-btn="${cat}">Add</button></div>`;
+      <div class="add-task-row">
+        <input type="text" placeholder="Add a ${cat} task..." data-add-cat="${cat}">
+        <select data-vis-cat="${cat}" style="background:var(--bg-deep);border:1px solid var(--card-border);border-radius:var(--radius-sm);color:var(--text);padding:0 5px;font-size:0.8rem;">
+          <option value="private">🔒 Private</option>
+          <option value="shared">🤝 Shared</option>
+        </select>
+        <button data-add-btn="${cat}">Add</button>
+      </div>`;
     wrap.appendChild(group);
     const listEl = group.querySelector(".task-list");
     list.forEach((t) => listEl.appendChild(renderTaskItem(t)));
 
     const input = group.querySelector(`[data-add-cat="${cat}"]`);
+    const visSelect = group.querySelector(`[data-vis-cat="${cat}"]`);
     const btn = group.querySelector(`[data-add-btn="${cat}"]`);
     const addFn = () => {
       const val = input.value.trim();
       if (!val) return;
-      const t = mkTask(val, cat);
+      const t = mkTask(val, cat, { visibility: visSelect.value });
       tasks.push(t);
       StorageManager.save("tasks", tasks);
       input.value = "";
@@ -662,6 +1528,7 @@ function renderTaskItem(t) {
   row.innerHTML = `
     <button class="task-check" aria-label="Toggle complete">✓</button>
     <input class="task-title" value="${escapeHtml(t.title)}" aria-label="Task title">
+    <span style="font-size:0.7rem; color:var(--text-muted); margin-right:5px;">${t.visibility === 'shared' ? '🤝' : ''}</span>
     <button class="task-del" aria-label="Delete task">🗑️</button>`;
   row.querySelector(".task-check").addEventListener("click", () => toggleTask(t.id));
   row.querySelector(".task-title").addEventListener("change", (e) => {
@@ -997,7 +1864,8 @@ function checkReminders() {
    SETTINGS
    ========================================================================= */
 function openSettings() {
-  $("#setting-name").value = profile.hisName;
+  $("#setting-identity").value = profile.identity || "me";
+  $("#setting-name").value = profile.hisName || "Abeeq";
   $("#setting-auto-theme").checked = profile.autoTheme;
   $("#setting-sound").checked = profile.sound;
   $("#setting-animations").checked = profile.animations;
@@ -1065,12 +1933,93 @@ function bindEvents() {
   $("#letter-overlay").addEventListener("click", (e) => { if (e.target.id === "letter-overlay") closeLetter(); });
 
   $("#surprise-btn").addEventListener("click", triggerSurprise);
+  
+  if ($("#add-daily-connection-btn")) {
+    $("#add-daily-connection-btn").addEventListener("click", openDcForm);
+    $("#dc-form-close").addEventListener("click", closeDcForm);
+    $("#dc-form-overlay").addEventListener("click", (e) => { if (e.target.id === "dc-form-overlay") closeDcForm(); });
+    $("#dc-save-btn").addEventListener("click", saveDcForm);
+  }
+
+  if ($("#add-routine-btn")) {
+    $("#add-routine-btn").addEventListener("click", () => openRoutineForm());
+    $("#routine-form-close").addEventListener("click", closeRoutineForm);
+    $("#routine-form-overlay").addEventListener("click", (e) => { if (e.target.id === "routine-form-overlay") closeRoutineForm(); });
+    $("#routine-save-btn").addEventListener("click", saveRoutineForm);
+  }
+  
+  if ($("#search-btn-desktop")) {
+    $("#search-btn-desktop").addEventListener("click", openSearch);
+    $("#search-btn-mobile").addEventListener("click", openSearch);
+    $("#search-close-btn").addEventListener("click", closeSearch);
+    $("#search-overlay").addEventListener("click", (e) => { if (e.target.id === "search-overlay") closeSearch(); });
+    $("#search-input").addEventListener("input", performSearch);
+    $("#filter-status").addEventListener("change", performSearch);
+    $("#filter-type").addEventListener("change", performSearch);
+  }
+
+  if ($("#add-habit-btn")) {
+    $("#add-habit-btn").addEventListener("click", openHabitForm);
+    $("#habit-form-close").addEventListener("click", closeHabitForm);
+    $("#habit-form-overlay").addEventListener("click", (e) => { if (e.target.id === "habit-form-overlay") closeHabitForm(); });
+    $("#habit-save-btn").addEventListener("click", saveHabitForm);
+  }
+
+  if ($("#add-weekly-goal-btn")) {
+    $("#add-weekly-goal-btn").addEventListener("click", () => {
+      const input = $("#weekly-goal-input");
+      const val = input.value.trim();
+      if (!val) return;
+      weeklyGoals.push({
+        id: "wg_" + Math.random().toString(36).slice(2, 10),
+        text: val,
+        completed: false
+      });
+      StorageManager.save("weeklyGoals", weeklyGoals);
+      input.value = "";
+      renderWeeklyGoals();
+    });
+    $("#weekly-goal-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("#add-weekly-goal-btn").click();
+    });
+  }
+
+  if ($("#my-update-input")) {
+    $("#my-update-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const text = e.target.value.trim();
+        if (text) {
+          sharedUpdates.mine = text;
+          StorageManager.save("sharedUpdates", sharedUpdates);
+          renderSharedUpdates();
+        }
+      }
+    });
+    $("#my-update-text").addEventListener("click", () => {
+      // allow edit
+      sharedUpdates.mine = "";
+      StorageManager.save("sharedUpdates", sharedUpdates);
+      renderSharedUpdates();
+    });
+  }
+
+  if ($("#add-note-btn")) {
+    $("#add-note-btn").addEventListener("click", openNoteForm);
+    $("#note-form-close").addEventListener("click", closeNoteForm);
+    $("#note-form-overlay").addEventListener("click", (e) => { if (e.target.id === "note-form-overlay") closeNoteForm(); });
+    $("#note-save-btn").addEventListener("click", saveNoteForm);
+  }
+
+  if ($("#add-shared-goal-btn")) {
+    $("#add-shared-goal-btn").addEventListener("click", openSharedGoalForm);
+    $("#shared-goal-form-close").addEventListener("click", closeSharedGoalForm);
+    $("#shared-goal-form-overlay").addEventListener("click", (e) => { if (e.target.id === "shared-goal-form-overlay") closeSharedGoalForm(); });
+    $("#shared-goal-save-btn").addEventListener("click", saveSharedGoalForm);
+  }
 
   $("#add-memory-btn").addEventListener("click", openMemoryForm);
   $("#memory-form-close").addEventListener("click", closeMemoryForm);
   $("#memory-form-overlay").addEventListener("click", (e) => { if (e.target.id === "memory-form-overlay") closeMemoryForm(); });
-  $("#memory-photo-picker").addEventListener("click", () => $("#memory-photo-input").click());
-  $("#memory-photo-input").addEventListener("change", (e) => { if (e.target.files[0]) handleMemoryPhotoChosen(e.target.files[0]); });
   $("#memory-save-btn").addEventListener("click", saveMemoryFromForm);
 
   $("#calm-mode-btn").addEventListener("click", openCalmMode);
@@ -1103,12 +2052,29 @@ function bindEvents() {
   $("#settings-btn-mobile").addEventListener("click", openSettings);
   $("#settings-close-btn").addEventListener("click", closeSettings);
 
+  $("#setting-identity").addEventListener("change", (e) => {
+    profile.identity = e.target.value;
+    // Force theme based on identity
+    if (profile.identity === "me") profile.theme = "her";
+    if (profile.identity === "him") profile.theme = "him";
+    saveProfile();
+    applyTheme();
+    renderThemeSwatches();
+    renderHome();
+    renderSharedUpdates();
+  });
+
   $("#setting-name").addEventListener("change", (e) => {
-    profile.hisName = e.target.value.trim() || "friend";
-    saveProfile(); renderHome();
+    profile.hisName = e.target.value.trim() || "Abeeq";
+    saveProfile(); renderHome(); renderSharedUpdates();
   });
   $all(".theme-swatch").forEach((btn) => {
     btn.addEventListener("click", () => {
+      // Only allow theme change if not enforcing identity themes
+      if (profile.identity === "me" || profile.identity === "him") {
+        showToast("Theme is locked based on your identity. Change 'I am' to switch themes.");
+        return;
+      }
       profile.theme = btn.dataset.theme;
       saveProfile(); applyTheme(); renderThemeSwatches();
     });
@@ -1147,6 +2113,12 @@ function bindEvents() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     closeMoodModal(); closeLetter(); closeSettings(); closeNightCheckin(); closeMemoryForm();
+    if (typeof closeDcForm === "function") closeDcForm();
+    if (typeof closeRoutineForm === "function") closeRoutineForm();
+    if (typeof closeHabitForm === "function") closeHabitForm();
+    if (typeof closeNoteForm === "function") closeNoteForm();
+    if (typeof closeSharedGoalForm === "function") closeSharedGoalForm();
+    if (typeof closeSearch === "function") closeSearch();
     if (!$("#calm-overlay").hidden) stopCalmMode();
   });
 }
@@ -1171,6 +2143,7 @@ function init() {
   renderMoodHistory();
   bindEvents();
   registerServiceWorker();
+  SyncManager.init();
   setInterval(checkReminders, 30000);
   setInterval(applyTheme, 5 * 60000);
 }
