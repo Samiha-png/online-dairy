@@ -7,7 +7,7 @@ import { db, storage } from "./firebase-init.js";
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, setDoc, getDoc, getDocs,
   onSnapshot, query, where, orderBy, limit, documentId,
-  serverTimestamp, deleteField, increment
+  serverTimestamp, deleteField, increment, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 import {
   ref, uploadBytes, getDownloadURL, deleteObject
@@ -23,9 +23,19 @@ export function todayKey(d = new Date()) {
 const sp = (spaceId, ...path) => collection(db, "spaces", spaceId, ...path);
 const spDoc = (spaceId, colName, id) => doc(db, "spaces", spaceId, colName, id);
 
+function listenSafely(target, cb, label) {
+  return onSnapshot(target,
+    (snap) => cb(snap),
+    (error) => {
+      console.error(`[Firebase listener] ${label || "unknown"}`, error);
+      window.dispatchEvent(new CustomEvent("firebase-listener-error", { detail: { label, error } }));
+    }
+  );
+}
+
 /* ---------------------------- TASKS (templates) ------------------------- */
 export function listenTasks(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "tasks"), orderBy("createdAt", "asc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "tasks"), orderBy("createdAt", "asc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -44,7 +54,7 @@ export async function deleteTask(spaceId, taskId) {
 
 /* ---------------------------- ROUTINES (templates) ----------------------- */
 export function listenRoutines(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "routines"), orderBy("createdAt", "asc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "routines"), orderBy("createdAt", "asc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -62,7 +72,7 @@ export async function deleteRoutine(spaceId, routineId) {
 
 /* ------------------------------- HABITS ---------------------------------- */
 export function listenHabits(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "habits"), orderBy("createdAt", "asc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "habits"), orderBy("createdAt", "asc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -82,7 +92,7 @@ export async function setHabitCompletion(spaceId, habitId, dateStr, done, bestSt
 
 /* -------------------------------- GOALS ----------------------------------- */
 export function listenGoals(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "goals"), orderBy("createdAt", "desc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "goals"), orderBy("createdAt", "desc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -104,7 +114,7 @@ export async function deleteGoal(spaceId, goalId) {
    Images go to Firebase Storage at spaces/{spaceId}/memories/{memoryId}/{file}
    ---------------------------------------------------------------------- */
 export function listenMemories(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "memories"), orderBy("createdAt", "desc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "memories"), orderBy("createdAt", "desc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -151,7 +161,7 @@ export async function setMemoryReaction(spaceId, memoryId, uid, emoji) {
    each other. Both are readable by all space members.
    ---------------------------------------------------------------------- */
 export function listenDailyConnection(spaceId, dateStr, cb) {
-  return onSnapshot(sp(spaceId, "dailyConnections", dateStr, "entries"), (snap) => {
+  return listenSafely(sp(spaceId, "dailyConnections", dateStr, "entries"), (snap) => {
     cb(snap.docs.map((d) => ({ uid: d.id, ...d.data() })));
   });
 }
@@ -176,7 +186,7 @@ export async function getDayConnectionEntries(spaceId, dateStr) {
 
 /* -------------------------------- NOTES ------------------------------------ */
 export function listenNotes(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "notes"), orderBy("createdAt", "desc")), (snap) => {
+  return listenSafely(query(sp(spaceId, "notes"), orderBy("createdAt", "desc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -201,7 +211,7 @@ function progressDocRef(spaceId, dateStr, uid) {
   return doc(db, "spaces", spaceId, "days", dateStr, "progress", uid);
 }
 export function listenDay(spaceId, dateStr, cb) {
-  return onSnapshot(collection(db, "spaces", spaceId, "days", dateStr, "progress"), (snap) => {
+  return listenSafely(collection(db, "spaces", spaceId, "days", dateStr, "progress"), (snap) => {
     const users = {};
     snap.docs.forEach((d) => { users[d.id] = d.data(); });
     cb({ id: dateStr, users });
@@ -220,10 +230,44 @@ async function patchDayUser(spaceId, dateStr, uid, patch) {
   return setDoc(ref, flat, { merge: true });
 }
 export async function setTaskCompletion(spaceId, dateStr, uid, taskId, done) {
-  return patchDayUser(spaceId, dateStr, uid, { [`taskCompletions.${taskId}`]: done ? true : deleteField() });
+  // Use a transaction here. Multiple checklist clicks can happen before
+  // onSnapshot has repainted the UI; a transaction merges each completion
+  // with the latest Firestore state instead of allowing a stale write to
+  // overwrite another task's check.
+  const ref = progressDocRef(spaceId, dateStr, uid);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const current = snap.exists() ? snap.data() : {};
+    const completions = { ...(current.taskCompletions || {}) };
+    if (done) completions[taskId] = true;
+    else delete completions[taskId];
+    tx.set(ref, {
+      spaceId, date: dateStr, uid,
+      taskCompletions: completions,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
 }
 export async function setRoutineItemCompletion(spaceId, dateStr, uid, routineId, itemIdx, done) {
-  return patchDayUser(spaceId, dateStr, uid, { [`routineCompletions.${routineId}.${itemIdx}`]: done ? true : deleteField() });
+  // Same atomic merge for routine items so checking several items quickly
+  // never loses an earlier check.
+  const ref = progressDocRef(spaceId, dateStr, uid);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const current = snap.exists() ? snap.data() : {};
+    const routineCompletions = JSON.parse(JSON.stringify(current.routineCompletions || {}));
+    if (!routineCompletions[routineId]) routineCompletions[routineId] = {};
+    if (done) routineCompletions[routineId][itemIdx] = true;
+    else {
+      delete routineCompletions[routineId][itemIdx];
+      if (Object.keys(routineCompletions[routineId]).length === 0) delete routineCompletions[routineId];
+    }
+    tx.set(ref, {
+      spaceId, date: dateStr, uid,
+      routineCompletions,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
 }
 export async function saveTodayFocus(spaceId, dateStr, uid, text) {
   return patchDayUser(spaceId, dateStr, uid, { focus: text });
@@ -302,7 +346,9 @@ export async function computeAndFinalizeDaySnapshot(spaceId, dateStr, uid, { tas
 
 /* Tiny-wins counter lives on the user's own profile doc (owner-only write). */
 export async function bumpTotalWins(uid, delta) {
-  return updateDoc(doc(db, "users", uid), { totalWins: increment(delta) });
+  // The user document can be missing for older accounts or after a partial
+  // signup. setDoc(..., {merge:true}) makes progress/check actions resilient.
+  return setDoc(doc(db, "users", uid), { totalWins: increment(delta), uid }, { merge: true });
 }
 
 /* Range of progress docs for MY uid across a date range (Weekly Progress /
@@ -334,7 +380,7 @@ export async function getDayRange(spaceId, startDateStr, endDateStr, uid) {
    minimal record under the Space so a private note can never leak.
    ---------------------------------------------------------------------- */
 export function listenMood(uid, dateStr, cb) {
-  return onSnapshot(doc(db, "users", uid, "moods", dateStr), (snap) => cb(snap.exists() ? snap.data() : null));
+  return listenSafely(doc(db, "users", uid, "moods", dateStr), (snap) => cb(snap.exists() ? snap.data() : null));
 }
 export async function savePrivateMood(uid, dateStr, { mood, intensity, reason, note, visibility }) {
   const ref = doc(db, "users", uid, "moods", dateStr);
@@ -369,7 +415,7 @@ export async function clearSharedMoodStatus(spaceId, dateStr, uid) {
   return deleteDoc(doc(db, "spaces", spaceId, "sharedMoods", dateStr, "entries", uid));
 }
 export function listenSharedMoodsToday(spaceId, dateStr, cb) {
-  return onSnapshot(collection(db, "spaces", spaceId, "sharedMoods", dateStr, "entries"), (snap) => {
+  return listenSafely(collection(db, "spaces", spaceId, "sharedMoods", dateStr, "entries"), (snap) => {
     cb(snap.docs.map((d) => ({ uid: d.id, ...d.data() })));
   });
 }
@@ -378,7 +424,7 @@ export function listenSharedMoodsToday(spaceId, dateStr, cb) {
    users/{uid}/periodCycles/{cycleId} — owner-only, never exposed to a Space.
    ---------------------------------------------------------------------- */
 export function listenPeriodCycles(uid, cb) {
-  return onSnapshot(query(collection(db, "users", uid, "periodCycles"), orderBy("startDate", "desc")), (snap) => {
+  return listenSafely(query(collection(db, "users", uid, "periodCycles"), orderBy("startDate", "desc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -400,7 +446,7 @@ export async function deletePeriodCycle(uid, cycleId) {
    whichever account doesn't want Period Tracker. Same owner-only rule shape.
    ---------------------------------------------------------------------- */
 export function listenWorkouts(uid, cb) {
-  return onSnapshot(query(collection(db, "users", uid, "workouts"), orderBy("date", "desc")), (snap) => {
+  return listenSafely(query(collection(db, "users", uid, "workouts"), orderBy("date", "desc")), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }
@@ -423,7 +469,7 @@ export async function setTrackerMode(uid, mode) {
 
 /* ---------------------------- THINKING OF YOU -------------------------------- */
 export function listenPings(spaceId, cb) {
-  return onSnapshot(query(sp(spaceId, "pings"), orderBy("createdAt", "desc"), limit(5)), (snap) => {
+  return listenSafely(query(sp(spaceId, "pings"), orderBy("createdAt", "desc"), limit(5)), (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   });
 }

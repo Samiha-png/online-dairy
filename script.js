@@ -145,6 +145,23 @@ let unsubscribers = [];     // active listeners, torn down on date-rollover / sp
 function $(sel, root = document) { return root.querySelector(sel); }
 function $all(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
 function escapeHtml(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : s; return d.innerHTML; }
+
+window.addEventListener("firebase-listener-error", (event) => {
+  const error = event.detail?.error;
+  const code = error?.code || "";
+  console.error("Firebase realtime error", event.detail);
+  if (code.includes("permission-denied")) showToast("Firebase permission blocked this section. Check Firestore rules.");
+  else if (code.includes("failed-precondition")) showToast("Firebase needs an index for this section.");
+  else if (code.includes("unavailable")) showToast("Firebase is temporarily unavailable. Retrying…");
+  else showToast("A Firebase sync error occurred — check the console.");
+});
+
+window.addEventListener("error", (event) => {
+  console.error("Unhandled app error", event.error || event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  console.error("Unhandled promise rejection", event.reason);
+});
 function todayKey(d) { return Data.todayKey(d); }
 function myUid() { return currentUser ? currentUser.uid : null; }
 function myName() { return currentUser ? currentUser.displayName : "You"; }
@@ -330,7 +347,8 @@ function enterApp(spaceId) {
    AUTH STATE -> SPACE RESOLUTION -> APP BOOT
    ========================================================================= */
 Auth.watchAuthState(async (user) => {
-  teardownListeners();
+  try {
+    teardownListeners();
   if (myInvitesUnsub) { myInvitesUnsub(); myInvitesUnsub = null; }
 
   if (!user) {
@@ -353,9 +371,16 @@ Auth.watchAuthState(async (user) => {
     return;
   }
 
-  $("#auth-gate").hidden = true;
-  $("#app").hidden = false;
-  bootAppForSpace(spaceId);
+    $("#auth-gate").hidden = true;
+    $("#app").hidden = false;
+    bootAppForSpace(spaceId);
+  } catch (e) {
+    console.error("Auth/Space bootstrap failed", e);
+    $("#auth-gate").hidden = false;
+    $("#app").hidden = true;
+    const err = $("#auth-error");
+    if (err) { err.textContent = Auth.friendlyAuthError(e); err.hidden = false; }
+  }
 });
 
 function teardownListeners() {
@@ -998,8 +1023,13 @@ function renderRoutines() {
       const rid = btn.dataset.rid;
       const idx = btn.dataset.iidx;
       const currentlyDone = !!((myDay().routineCompletions || {})[rid] || {})[idx];
-      await Data.setRoutineItemCompletion(currentSpace.id, todayDate, myUid(), rid, idx, !currentlyDone);
-      if (!currentlyDone) playSound("success");
+      try {
+        await Data.setRoutineItemCompletion(currentSpace.id, todayDate, myUid(), rid, idx, !currentlyDone);
+        if (!currentlyDone) playSound("success");
+      } catch (error) {
+        console.error("Routine check failed", error);
+        showToast(error?.code === "permission-denied" ? "Firebase permission blocked this routine." : "Couldn't save the check. Please try again.");
+      }
     });
   });
   $all(".r-edit").forEach((btn) => btn.addEventListener("click", () => openRoutineForm(btn.dataset.rid)));
@@ -1108,8 +1138,13 @@ function renderHabits() {
       if (!tempCompletions[ds]) { d.setDate(d.getDate() - 1); ds = todayKey(d); }
       while (tempCompletions[ds]) { streak++; d.setDate(d.getDate() - 1); ds = todayKey(d); }
       if (streak > best) best = streak;
-      await Data.setHabitCompletion(currentSpace.id, hid, dStr, willBeDone, best);
-      if (willBeDone && dStr === todayKey()) playSound("success");
+      try {
+        await Data.setHabitCompletion(currentSpace.id, hid, dStr, willBeDone, best);
+        if (willBeDone && dStr === todayKey()) playSound("success");
+      } catch (error) {
+        console.error("Habit check failed", error);
+        showToast(error?.code === "permission-denied" ? "Firebase permission blocked this habit." : "Couldn't save the check. Please try again.");
+      }
     });
   });
   $all(".h-del").forEach((btn) => {
@@ -1149,9 +1184,26 @@ function renderWeeklyGoals() {
     el.innerHTML = `<button class="wg-check" data-gid="${g.id}">${g.progress >= 100 ? "✅" : "⬜"}</button><span>${escapeHtml(g.title)}</span><button class="weekly-goal-del" data-gid="${g.id}">🗑️</button>`;
     list.appendChild(el);
   });
-  $all(".wg-check").forEach((btn) => btn.addEventListener("click", async () => {
+  $all(".wg-check").forEach((btn) => btn.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!currentSpace || !myUid()) return;
     const g = sharedGoals.find((x) => x.id === btn.dataset.gid);
-    await Data.updateGoalProgress(currentSpace.id, btn.dataset.gid, g.progress >= 100 ? 0 : 100);
+    if (!g) { showToast("This goal is no longer available."); return; }
+    const current = Number(g.progress) || 0;
+    const next = current >= 100 ? 0 : 100;
+    btn.disabled = true;
+    try {
+      await Data.updateGoalProgress(currentSpace.id, g.id, next);
+      btn.textContent = next >= 100 ? "✅" : "⬜";
+      btn.closest(".weekly-goal-item")?.classList.toggle("done", next >= 100);
+      if (next >= 100) playSound("success");
+    } catch (error) {
+      console.error("Weekly goal check failed", error);
+      showToast(error?.code === "permission-denied" ? "Firebase permission blocked this goal." : "Couldn't update progress. Please try again.");
+    } finally {
+      btn.disabled = false;
+    }
   }));
   $all(".weekly-goal-del").forEach((btn) => btn.addEventListener("click", async () => {
     if (await confirmDialog("Delete this goal?")) await Data.deleteGoal(currentSpace.id, btn.dataset.gid);
@@ -1326,11 +1378,23 @@ function renderSharedGoals() {
       <div class="shared-goal-actions"><div class="sg-btn-group"><button class="sg-prog-btn" data-gid="${g.id}" data-val="-10">-10%</button><button class="sg-prog-btn" data-gid="${g.id}" data-val="10">+10%</button></div>${g.createdByUid === myUid() ? `<button class="sg-del" data-gid="${g.id}">Delete</button>` : ""}</div>`;
     list.appendChild(el);
   });
-  $all(".sg-prog-btn").forEach((btn) => btn.addEventListener("click", async () => {
+  $all(".sg-prog-btn").forEach((btn) => btn.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!currentSpace || !myUid()) return;
     const g = sharedGoals.find((x) => x.id === btn.dataset.gid);
-    const next = Math.max(0, Math.min(100, g.progress + parseInt(btn.dataset.val, 10)));
-    await Data.updateGoalProgress(currentSpace.id, btn.dataset.gid, next);
-    if (next === 100) playSound("success");
+    if (!g) { showToast("This goal is no longer available."); return; }
+    const next = Math.max(0, Math.min(100, (Number(g.progress) || 0) + parseInt(btn.dataset.val, 10)));
+    btn.disabled = true;
+    try {
+      await Data.updateGoalProgress(currentSpace.id, g.id, next);
+      if (next === 100) playSound("success");
+    } catch (error) {
+      console.error("Shared goal progress update failed", error);
+      showToast(error?.code === "permission-denied" ? "Firebase permission blocked this goal." : "Couldn't update progress. Please try again.");
+    } finally {
+      btn.disabled = false;
+    }
   }));
   $all(".sg-del").forEach((btn) => btn.addEventListener("click", async () => {
     if (await confirmDialog("Delete this shared goal?")) await Data.deleteGoal(currentSpace.id, btn.dataset.gid);
@@ -1404,12 +1468,23 @@ function renderTaskItem(t, dayCompletions) {
   const row = document.createElement("div");
   row.className = "task-item" + (done ? " done" : "");
   row.innerHTML = `
-    <button class="task-check" aria-label="Toggle complete" ${isMine ? "" : "disabled"}>✓</button>
+    <button class="task-check" data-task-id="${escapeHtml(t.id)}" aria-label="Toggle complete" type="button" ${isMine ? "" : "disabled"}>${done ? "✓" : ""}</button>
     <input class="task-title" value="${escapeHtml(t.title)}" aria-label="Task title" ${isMine ? "" : "disabled"}>
     <span style="font-size:0.7rem; color:var(--text-muted); margin-right:5px;">${t.visibility === "shared" ? "🤝" : ""}${!isMine ? " 👀" : ""}</span>
     ${isMine ? `<button class="task-del" aria-label="Delete task">🗑️</button>` : ""}`;
   if (isMine) {
-    row.querySelector(".task-check").addEventListener("click", () => toggleTask(t.id));
+    row.querySelector(".task-check").addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const check = event.currentTarget;
+      check.disabled = true;
+      try { await toggleTask(t.id); }
+      catch (error) {
+        console.error("Task check failed", error);
+        showToast(error?.code === "permission-denied" ? "Firebase permission blocked this task." : "Couldn't save the check. Please try again.");
+      }
+      finally { check.disabled = false; }
+    });
     row.querySelector(".task-title").addEventListener("change", (e) => {
       const val = e.target.value.trim() || t.title;
       Data.renameTask(currentSpace.id, t.id, val);
@@ -1423,11 +1498,24 @@ function renderTaskItem(t, dayCompletions) {
 
 async function toggleTask(id) {
   const t = tasks.find((x) => x.id === id);
-  if (!t) return;
+  if (!t || !currentSpace || !myUid()) return;
   const wasDone = !!(myDay().taskCompletions || {})[id];
   const willBeDone = !wasDone;
+  // The completion itself is the important write. Do not let the optional
+  // Tiny Wins counter make a perfectly valid check appear to fail.
   await Data.setTaskCompletion(currentSpace.id, todayDate, myUid(), id, willBeDone);
-  await Data.bumpTotalWins(myUid(), willBeDone ? 1 : -1);
+  try {
+    await Data.bumpTotalWins(myUid(), willBeDone ? 1 : -1);
+  } catch (error) {
+    console.warn("Tiny Wins counter could not be updated; task completion was saved.", error);
+  }
+  // Give immediate visual feedback; the Firebase listener remains the source of truth.
+  const row = $all('.task-item').find((el) => el.querySelector('.task-check')?.dataset.taskId === t.id);
+  if (row) {
+    row.classList.toggle('done', willBeDone);
+    const check = row.querySelector('.task-check');
+    if (check) check.textContent = willBeDone ? '✓' : '';
+  }
   if (willBeDone) { playSound("success"); reactToCompletion(t.category); }
 }
 function reactToCompletion(category) {

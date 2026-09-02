@@ -3343,3 +3343,455 @@ input:focus-visible {
   padding: 0;
   margin-top: 4px;
 }
+
+/* ================================================================
+   CUTE DREAMY UI REDESIGN v2
+   Visual-only layer: preserves existing HTML/JS/Firebase architecture.
+   ================================================================ */
+:root {
+  --radius-xl: 30px;
+  --radius-lg: 24px;
+  --radius-md: 18px;
+  --radius-sm: 14px;
+  --cute-shadow: 0 18px 55px rgba(0,0,0,.20);
+}
+
+[data-theme="her"] {
+  --bg-deep: #170b14;
+  --bg-deep-2: #28111f;
+  --card-bg: rgba(255, 193, 213, .055);
+  --card-border: rgba(255, 203, 220, .12);
+  --text: #fff5f8;
+  --text-muted: #d9aebe;
+  --accent-lamp: #ff9fbd;
+  --accent-rose: #ff789f;
+  --accent-mint: #ffc4d7;
+  --accent-lavender: #cbb4ee;
+  --glass-bg: rgba(255, 220, 232, .045);
+  --glass-border: rgba(255, 220, 232, .105);
+  --glass-shadow: 0 18px 55px rgba(35, 7, 23, .25);
+}
+
+[data-theme="him"] {
+  --bg-deep: #09101b;
+  --bg-deep-2: #111b2b;
+  --card-bg: rgba(150, 190, 255, .055);
+  --card-border: rgba(175, 205, 255, .12);
+  --text: #f3f7ff;
+  --text-muted: #a9bdd9;
+  --accent-lamp: #8db8ff;
+  --accent-rose: #76a9ff;
+  --accent-mint: #a7d8f5;
+  --accent-lavender: #b8c8f3;
+  --glass-bg: rgba(190, 215, 255, .04);
+  --glass-border: rgba(190, 215, 255, .10);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255,130,175,.13), transparent 30%),
+    radial-gradient(circle at 88% 82%, rgba(203,180,238,.09), transparent 28%),
+    var(--bg-deep-2);
+}
+
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: -1;
+  opacity: .22;
+}
+body::before { top: -100px; left: -100px; background: #ff6f9f; }
+body::after { right: -110px; bottom: -90px; background: #bda2ef; }
+
+.app-frame {
+  max-width: 760px;
+  padding-bottom: 36px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.view {
+  padding: 30px 26px 30px;
+  animation: cutePageIn .42s cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes cutePageIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Desktop header: floating glass capsule instead of a heavy bar */
+.topnav {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  right: auto;
+  width: min(720px, calc(100vw - 36px));
+  transform: translateX(-50%);
+  padding: 10px 14px 10px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  background: rgba(25, 11, 22, .68) !important;
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 14px 45px rgba(0,0,0,.18);
+}
+
+.brand { gap: 9px; white-space: nowrap; }
+.brand-dot { filter: drop-shadow(0 0 10px rgba(255,150,190,.35)); }
+.brand-name { font-size: .92rem; letter-spacing: -.01em; }
+
+.topnav-links { gap: 4px; padding: 3px; }
+.topnav-links button {
+  border: 0;
+  border-radius: 13px;
+  padding: 8px 10px;
+  font-size: .76rem;
+  border-bottom: 0;
+}
+.topnav-links button.active {
+  color: var(--text);
+  background: rgba(255,255,255,.075);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: rgba(255,255,255,.045);
+  border-color: var(--glass-border);
+}
+.icon-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.14); }
+
+/* Make the old illustrated window feel like a decorative hero */
+.night-window {
+  height: 245px;
+  margin: -4px -2px 28px;
+  border-radius: 34px;
+  border-color: rgba(255,210,225,.10);
+  box-shadow: 0 24px 70px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme="her"] .night-window {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(255,173,203,.18), transparent 16%),
+    linear-gradient(145deg, #3a172d, #1a0b16 72%);
+}
+
+.home-header {
+  padding: 0 8px 16px;
+}
+.home-header h1 {
+  font-size: clamp(1.7rem, 5vw, 2.35rem);
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+.home-question { font-size: 1.08rem; margin-top: 12px; }
+.home-subtext { font-size: .86rem; }
+
+.eyebrow { color: var(--accent-rose); letter-spacing: .12em; }
+
+/* Mood choices become cute chips/cards */
+.drawer { gap: 10px; margin-bottom: 24px; }
+.mood-card {
+  min-height: 112px;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(255,255,255,.06), rgba(255,255,255,.025));
+  border-color: rgba(255,255,255,.075);
+  box-shadow: 0 12px 35px rgba(0,0,0,.11);
+}
+.mood-card:hover { transform: translateY(-4px) rotate(-.4deg); }
+.mood-card .mc-emoji { font-size: 1.8rem; }
+.mood-card .mc-title { font-size: .9rem; }
+.mood-card .mc-sub { line-height: 1.35; }
+
+.section-block { margin: 22px 0; }
+.surprise-btn {
+  border-radius: 22px;
+  padding: 17px 20px;
+  border-color: rgba(255,170,200,.12);
+  background: linear-gradient(110deg, rgba(255,126,165,.10), rgba(205,181,238,.07));
+  box-shadow: 0 15px 40px rgba(0,0,0,.12);
+}
+.surprise-btn:hover { transform: translateY(-3px); }
+
+/* Cards: softer, airier, less dashboard-like */
+.card {
+  padding: 20px;
+  margin-bottom: 16px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.022));
+  border-color: rgba(255,255,255,.075);
+  box-shadow: 0 15px 45px rgba(0,0,0,.13);
+}
+.card:hover { box-shadow: 0 18px 48px rgba(0,0,0,.16); }
+.card-label { font-size: .69rem; letter-spacing: .10em; color: var(--accent-rose); }
+
+.focus-card {
+  padding: 24px;
+  background: linear-gradient(145deg, rgba(255,135,175,.10), rgba(255,255,255,.025));
+}
+.focus-input {
+  font-size: 1.15rem;
+  font-weight: 700;
+  padding: 10px 0 4px;
+  border-bottom-color: rgba(255,255,255,.12) !important;
+}
+
+/* Inline-style-heavy sections still receive a visual polish */
+.update-box,
+#my-update-input,
+#his-update-text {
+  border-radius: 16px !important;
+}
+
+.routines-section,
+.habits-section,
+.task-groups,
+.shared-goals-section {
+  margin-top: 20px;
+}
+
+.routine-card,
+.habit-card,
+.task-group,
+.journey-card {
+  border-radius: 20px;
+  background: rgba(255,255,255,.032);
+  border: 1px solid rgba(255,255,255,.065);
+  box-shadow: none;
+}
+
+.task-item,
+.routine-item {
+  border-radius: 15px;
+  margin: 5px 0;
+}
+.task-item:hover,
+.routine-item:hover { background: rgba(255,255,255,.035); }
+
+/* Cute checklist controls */
+.task-check,
+.r-check {
+  border-radius: 50% !important;
+  transition: transform .2s ease, background .2s ease;
+}
+.task-item.done .task-check,
+.routine-item.done .r-check { box-shadow: 0 0 0 5px rgba(255,150,190,.08); }
+
+/* Inputs / selects / textareas */
+input, textarea, select {
+  border-radius: 15px !important;
+  border-color: rgba(255,255,255,.09) !important;
+  background: rgba(255,255,255,.035) !important;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--accent-rose) !important;
+  box-shadow: 0 0 0 4px rgba(255,120,159,.08);
+  background: rgba(255,255,255,.055) !important;
+}
+
+.btn {
+  min-height: 44px;
+  border-radius: 15px;
+  padding: 11px 17px;
+  letter-spacing: .01em;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent-rose), var(--accent-lamp));
+  box-shadow: 0 10px 25px rgba(255,110,155,.18);
+}
+.btn-ghost, .btn-outline { border-radius: 15px; }
+
+/* Closing message becomes a soft journal note */
+.home-closing {
+  margin-top: 28px;
+  padding: 30px 22px;
+  border-radius: 28px;
+  background: linear-gradient(160deg, rgba(255,160,190,.07), rgba(194,169,230,.045));
+  position: relative;
+  overflow: hidden;
+}
+.home-closing::before {
+  content: "✦";
+  position: absolute;
+  top: 13px;
+  right: 18px;
+  color: var(--accent-lamp);
+  opacity: .55;
+}
+
+/* Bottom navigation becomes a floating cute dock */
+.bottomnav {
+  left: 50%;
+  right: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(92vw, 520px);
+  max-width: 520px;
+  height: 66px;
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: 24px;
+  background: rgba(24,10,20,.78);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 18px 50px rgba(0,0,0,.28);
+}
+.bottomnav button {
+  border-radius: 18px;
+  gap: 1px;
+  font-size: .62rem;
+}
+.bottomnav button::after { display:none; }
+.bottomnav button.active {
+  color: var(--accent-lamp);
+  background: rgba(255,150,190,.09);
+}
+.bottomnav button .nav-emoji { font-size: 1.18rem; }
+.bottomnav button.active .nav-emoji { transform: translateY(-1px) scale(1.08); }
+
+/* Mobile top controls become soft floating bubbles */
+.mobile-top-btns { top: 12px; right: 14px; gap: 7px; }
+.mobile-top-btns .mobile-settings-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: rgba(25,11,22,.68);
+  border-color: rgba(255,255,255,.09);
+  box-shadow: 0 10px 30px rgba(0,0,0,.16);
+}
+
+/* Sheets/modals */
+.overlay { background: rgba(12,4,10,.62); backdrop-filter: blur(18px) saturate(130%); }
+.mood-modal, .letter-modal, .sheet {
+  max-width: 520px;
+  border-radius: 30px 30px 0 0;
+  padding: 30px 24px 34px;
+  background: linear-gradient(155deg, rgba(48,18,37,.95), rgba(22,9,17,.97));
+  border-color: rgba(255,200,220,.11);
+  box-shadow: 0 -10px 70px rgba(0,0,0,.28);
+}
+.close-btn { border-radius: 13px; width: 36px; height: 36px; }
+
+/* Auth gets the same visual language without changing auth logic */
+.auth-gate { background: radial-gradient(circle at 50% 20%, rgba(255,125,165,.13), transparent 35%), var(--bg-deep); }
+.auth-card {
+  max-width: 430px;
+  padding: 32px 26px;
+  border-radius: 30px;
+  box-shadow: 0 25px 80px rgba(0,0,0,.28);
+}
+
+/* Tablet / mobile spacing */
+@media (max-width: 899px) {
+  .app-frame { max-width: 760px; margin: 0 auto; }
+  body { padding-top: 54px; padding-bottom: 105px; }
+}
+
+@media (max-width: 600px) {
+  .view { padding: 18px 16px 25px; }
+  .night-window { height: 205px; margin-bottom: 22px; border-radius: 27px; }
+  .home-header { padding-left: 4px; padding-right: 4px; }
+  .home-header h1 { font-size: 1.75rem; }
+  .drawer { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+  .mood-card { min-height: 102px; padding: 13px; }
+  .card { padding: 17px; border-radius: 20px; }
+  .bottomnav { width: calc(100vw - 24px); }
+}
+
+@media (max-width: 380px) {
+  .view { padding-left: 13px; padding-right: 13px; }
+  .drawer { gap: 7px; }
+  .mood-card { padding: 11px; }
+  .bottomnav button { font-size: .57rem; }
+  .bottomnav button .nav-emoji { font-size: 1.08rem; }
+}
+
+@media (min-width: 900px) {
+  .app-frame {
+    max-width: 760px;
+    margin: 0 auto;
+    min-height: 100vh;
+    padding-top: 92px;
+    overflow: visible;
+  }
+  .view { min-height: calc(100vh - 92px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ================================================================
+   STABLE INTERACTIVE CONTROLS
+   Visual-only safety fixes: checkboxes/radio-like controls must keep their
+   native click behavior and must not inherit text-input padding.
+   ================================================================ */
+.toggle-row input[type="checkbox"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+  position: relative;
+  flex: 0 0 44px;
+}
+.toggle-row input[type="checkbox"]::before {
+  pointer-events: none !important;
+}
+.toggle-row input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent-lamp);
+  outline-offset: 3px;
+}
+
+.task-check, .r-check, .habit-day button, .wg-check, .sg-prog-btn,
+.mood-scale button, .chip, .theme-swatch, .bottomnav button, .topnav-links button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.task-check:disabled, .r-check:disabled, .habit-day button:disabled,
+.wg-check:disabled, .sg-prog-btn:disabled {
+  opacity: .55;
+  cursor: wait;
+  transform: none !important;
+}
+
+/* Make completed checklist states unmistakable even before the realtime repaint. */
+.task-item.done .task-check,
+.routine-item.done .r-check,
+.habit-day button.done,
+.weekly-goal-item.done .wg-check {
+  color: #fff !important;
+}
+
+/* Never let a generic input rule break file/range/check controls. */
+input[type="checkbox"], input[type="radio"], input[type="range"], input[type="file"] {
+  accent-color: var(--accent-lamp);
+}
+input[type="range"] { padding: 0 !important; }
+input[type="file"] { padding: 8px !important; }
+
+@media (max-width: 899px) {
+  .bottomnav { z-index: 1000; }
+  .bottomnav button { min-height: 52px; }
+}

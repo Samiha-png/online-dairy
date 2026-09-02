@@ -28,14 +28,26 @@ export async function createSpace(uid, email, displayName, spaceName) {
     createdBy: uid,
     createdAt: serverTimestamp()
   });
-  await updateDoc(doc(db, "users", uid), { spaceId: spaceRef.id });
+  // The user profile may be missing for older accounts. merge=true creates it safely.
+  await setDoc(doc(db, "users", uid), {
+    uid,
+    email: (email || "").trim().toLowerCase(),
+    displayName: displayName || (email || "").split("@")[0] || "You",
+    spaceId: spaceRef.id,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
   return spaceRef.id;
 }
 
 export function listenToSpace(spaceId, callback) {
-  return onSnapshot(doc(db, "spaces", spaceId), (snap) => {
-    callback(snap.exists() ? { id: snap.id, ...snap.data() } : null);
-  });
+  return onSnapshot(
+    doc(db, "spaces", spaceId),
+    (snap) => callback(snap.exists() ? { id: snap.id, ...snap.data() } : null),
+    (error) => {
+      console.error("[Firebase listener] space", error);
+      window.dispatchEvent(new CustomEvent("firebase-listener-error", { detail: { label: "space", error } }));
+    }
+  );
 }
 
 export async function sendInvite(spaceId, spaceName, byUid, byName, invitedEmail) {
@@ -60,6 +72,8 @@ export function listenToMyInvites(email, callback) {
   );
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  }, (error) => {
+    console.error("[Firebase listener] my invites", error);
   });
 }
 
@@ -84,7 +98,13 @@ export async function acceptInvite(inviteId, uid, email, displayName) {
       lastInviteId: inviteId
     });
     tx.update(inviteRef, { status: "accepted", acceptedAt: Date.now() });
-    tx.update(userRef, { spaceId: invite.spaceId });
+    tx.set(userRef, {
+    uid,
+    email: (email || "").trim().toLowerCase(),
+    displayName: displayName || (email || "").split("@")[0] || "You",
+    spaceId: invite.spaceId,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
   });
 }
 
@@ -100,7 +120,9 @@ export function listenToMySentInvites(spaceId, byUid, callback) {
     where("invitedByUid", "==", byUid),
     where("status", "==", "pending")
   );
-  return onSnapshot(q, (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))));
+  return onSnapshot(q, (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), (error) => {
+    console.error("[Firebase listener] sent invites", error);
+  });
 }
 
 /** Other member(s) of the space, excluding me — for display names/greetings. */
