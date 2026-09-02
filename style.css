@@ -2881,7 +2881,7 @@ input:focus-visible {
   color: var(--text);
 }
 
-.setting-row input[type="text"],
+.setting-row input[type="text"], .setting-row input[type="email"], .setting-row input[type="password"],
 .setting-row input[type="date"],
 .setting-row textarea,
 .full-w-select {
@@ -2897,7 +2897,7 @@ input:focus-visible {
   transition: border-color 0.3s ease;
 }
 
-.setting-row input[type="text"]:focus,
+.setting-row input[type="text"]:focus, .setting-row input[type="email"]:focus, .setting-row input[type="password"]:focus,
 .setting-row input[type="date"]:focus,
 .setting-row textarea:focus,
 .full-w-select:focus {
@@ -2905,14 +2905,14 @@ input:focus-visible {
   outline: none;
 }
 
-[data-theme="her"] .setting-row input[type="text"]:focus,
+[data-theme="her"] .setting-row input[type="text"]:focus, .setting-row input[type="email"]:focus, .setting-row input[type="password"]:focus,
 [data-theme="her"] .setting-row input[type="date"]:focus,
 [data-theme="her"] .setting-row textarea:focus,
 [data-theme="her"] .full-w-select:focus {
   border-color: #FF69B4;
 }
 
-[data-theme="him"] .setting-row input[type="text"]:focus,
+[data-theme="him"] .setting-row input[type="text"]:focus, .setting-row input[type="email"]:focus, .setting-row input[type="password"]:focus,
 [data-theme="him"] .setting-row input[type="date"]:focus,
 [data-theme="him"] .setting-row textarea:focus,
 [data-theme="him"] .full-w-select:focus {
@@ -3208,4 +3208,138 @@ input:focus-visible {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+/* ============ AUTH GATE / SPACE SETUP (Firebase-first rebuild) ============ */
+.auth-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-deep);
+}
+#auth-gate[hidden] {
+  display: none !important;
+}
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+}
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--accent-lamp);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+}
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  margin: 4px 6px 4px 0;
+  font-size: 0.85rem;
+}
+.invite-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+.invite-row button {
+  background: none;
+  border: none;
+  color: var(--accent-rose);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.reactions-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.reaction-btn {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--text);
+}
+.reaction-btn.mine {
+  border-color: var(--accent-lamp);
+}
+.ping-item {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--card-border);
+}
+.ping-item:last-child { border-bottom: none; }
+.on-this-day-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 0.85rem;
+}
+.on-this-day-item img {
+  width: 44px; height: 44px; object-fit: cover; border-radius: var(--radius-sm);
+}
+.period-history-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .period-history-grid { grid-template-columns: 1fr; }
+}
+.period-cycle-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.period-cycle-card .pc-date {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.period-cycle-card .pc-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.period-cycle-card .pc-symptoms {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.period-cycle-card .pc-notes {
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+.period-cycle-card .pc-del {
+  align-self: flex-end;
+  background: none;
+  border: none;
+  color: var(--accent-rose);
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0;
+  margin-top: 4px;
 }

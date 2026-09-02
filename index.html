@@ -15,8 +15,54 @@
 </head>
 <body data-theme="her">
 
+<!-- ===================== AUTH GATE ===================== -->
+<div id="auth-gate" class="auth-gate">
+  <div class="auth-card card">
+    <p class="brand-dot" style="font-size:2rem; text-align:center;">🤍</p>
+    <h1 id="auth-title" style="text-align:center; margin-top:0;">Welcome back</h1>
+
+    <!-- LOGIN / SIGNUP FORM -->
+    <div id="auth-form-block">
+      <div class="setting-row" id="auth-name-row" hidden>
+        <label for="auth-name-input">Your name</label>
+        <input type="text" id="auth-name-input" placeholder="What should we call you?">
+      </div>
+      <div class="setting-row">
+        <label for="auth-email-input">Email</label>
+        <input type="email" id="auth-email-input" placeholder="you@example.com" autocomplete="username">
+      </div>
+      <div class="setting-row">
+        <label for="auth-password-input">Password</label>
+        <input type="password" id="auth-password-input" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <p class="tiny-note" id="auth-error" style="color:var(--accent-rose);" hidden></p>
+      <button class="btn btn-primary full-w" id="auth-submit-btn">Log in</button>
+      <p class="tiny-note" style="text-align:center; margin-top:12px;">
+        <span id="auth-toggle-copy">Don't have an account?</span>
+        <button class="link-btn" id="auth-toggle-btn" type="button">Sign up</button>
+      </p>
+    </div>
+
+    <!-- SPACE SETUP (shown once logged in with no Space yet) -->
+    <div id="space-setup-block" hidden>
+      <p class="tiny-note" id="space-setup-intro">Let's set up your shared Space.</p>
+
+      <div id="space-invites-list"></div>
+
+      <div class="setting-row">
+        <label for="space-name-input">Name your Space</label>
+        <input type="text" id="space-name-input" placeholder="e.g. Me &amp; Abeeq">
+      </div>
+      <button class="btn btn-primary full-w" id="space-create-btn">Create our Space</button>
+      <p class="tiny-note" style="text-align:center; margin-top:10px;">Your partner can join once you invite them by email from Settings.</p>
+
+      <button class="link-btn" id="auth-signout-btn" type="button" style="display:block; margin:16px auto 0;">Sign out</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== APP SHELL ===================== -->
-<div id="app" class="app-frame">
+<div id="app" class="app-frame" hidden>
 
   <!-- Desktop top nav -->
   <nav class="topnav" aria-label="Main navigation">
@@ -110,6 +156,27 @@
       <input type="text" id="today-focus-input" class="focus-input" placeholder="What matters most today?">
     </div>
 
+    <!-- MOOD ZONE (Phase 3) -->
+    <div class="card" id="mood-zone-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <p class="card-label" style="margin-bottom:0;">🌷 Mood Zone</p>
+        <button class="icon-btn" id="mood-zone-history-btn" aria-label="Mood history">📊</button>
+      </div>
+      <p class="tiny-note" id="mood-zone-status" style="margin:6px 0 10px;">How are you feeling today?</p>
+      <div class="drawer" id="mood-zone-picker" role="list" aria-label="Mood picker" style="grid-template-columns:repeat(5,1fr); gap:8px;"></div>
+    </div>
+
+    <!-- PERSONAL TRACKER — PRIVATE, mode chosen per-account in Settings -->
+    <div class="card" id="period-tracker-mini-card">
+      <button id="open-period-tracker-btn" style="all:unset; cursor:pointer; display:flex; justify-content:space-between; align-items:center; width:100%;">
+        <span>
+          <p class="card-label" id="tracker-mini-title" style="margin-bottom:2px;">🌸 Period Tracker — Private</p>
+          <span class="tiny-note" id="period-mini-status">Tap to set up cycle tracking.</span>
+        </span>
+        <span style="font-size:1.4rem; color:var(--text-muted);">›</span>
+      </button>
+    </div>
+
     <div class="tiny-world-card card" id="tiny-world-card">
       <div class="tw-top">
         <p class="card-label">Your little world 🌱</p>
@@ -138,6 +205,14 @@
     </div>
 
     <div class="task-groups" id="task-groups"></div>
+
+    <div class="card" id="today-weekly-mini-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <p class="card-label" style="margin-bottom:0;">📅 This Week</p>
+        <button class="icon-btn" id="today-view-week-btn" aria-label="View week">›</button>
+      </div>
+      <div id="today-weekly-mini-stats" style="margin-top:6px;"></div>
+    </div>
 
     <div class="card reminders-card">
       <p class="card-label">🔔 Reminders</p>
@@ -173,7 +248,102 @@
       </div>
       <button class="btn btn-primary add-memory-btn" id="add-memory-btn">+ Add a memory</button>
     </header>
+
+    <div class="card" id="on-this-day-card" hidden>
+      <p class="card-label">✨ On This Day</p>
+      <div id="on-this-day-list"></div>
+    </div>
+
+    <div class="setting-row" style="margin-top:10px;">
+      <input type="text" id="memory-search-input" placeholder="Search memories..." style="width:100%; background:var(--bg-deep); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:10px; color:var(--text); font-size:1rem;">
+    </div>
+
     <div class="memory-grid" id="memory-grid"></div>
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== PERIOD TRACKER — PRIVATE (Phase 2) ===================== -->
+  <section class="view" data-view="period" id="view-period" aria-label="Period Tracker">
+    <header class="page-header">
+      <p class="eyebrow">🌸 Period Tracker</p>
+      <h1>Private cycle tracking</h1>
+    </header>
+    <p class="tiny-note" style="margin-top:-8px; margin-bottom:14px;">This section is only ever visible to you — never shared with your Space, even by accident.</p>
+
+    <div class="card" id="period-summary-card">
+      <div id="period-summary"></div>
+      <button class="btn btn-primary full-w" id="period-started-btn" style="margin-top:10px;">Period started today</button>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <p class="card-label">Latest cycle details</p>
+      <div class="setting-row">
+        <label for="period-duration-input">Period duration (days)</label>
+        <input type="number" min="1" max="14" id="period-duration-input" value="5">
+      </div>
+      <div class="setting-row">
+        <label for="period-flow-input">Flow level</label>
+        <select id="period-flow-input" class="full-w-select">
+          <option value="light">Light</option><option value="medium" selected>Medium</option><option value="heavy">Heavy</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="period-symptoms-input">Symptoms (comma separated)</label>
+        <input type="text" id="period-symptoms-input" placeholder="cramps, headache, fatigue...">
+      </div>
+      <div class="setting-row">
+        <label for="period-notes-input">Notes</label>
+        <textarea id="period-notes-input" rows="2" placeholder="Anything worth remembering..."></textarea>
+      </div>
+      <button class="btn btn-outline full-w" id="period-save-details-btn">Save details for latest cycle</button>
+    </div>
+
+    <p class="card-label" style="margin-top:18px;">Cycle history</p>
+    <div class="period-history-grid" id="period-history-list"></div>
+    <div class="bottom-spacer"></div>
+  </section>
+
+  <!-- ===================== FITNESS TRACKER — PRIVATE (alternative to Period) ===================== -->
+  <section class="view" data-view="fitness" id="view-fitness" aria-label="Fitness Tracker">
+    <header class="page-header">
+      <p class="eyebrow">🏋️ Fitness Tracker</p>
+      <h1>Private workout log</h1>
+    </header>
+    <p class="tiny-note" style="margin-top:-8px; margin-bottom:14px;">This section is only ever visible to you — never shared with your Space.</p>
+
+    <div class="card" id="fitness-summary-card">
+      <div id="fitness-summary"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <p class="card-label">Log a workout</p>
+      <div class="setting-row">
+        <label for="workout-exercise-input">Exercise / activity</label>
+        <input type="text" id="workout-exercise-input" placeholder="e.g. Push day, Running, Yoga...">
+      </div>
+      <div class="setting-row">
+        <label for="workout-type-input">Type</label>
+        <select id="workout-type-input" class="full-w-select">
+          <option value="strength">Strength</option>
+          <option value="cardio">Cardio</option>
+          <option value="flexibility">Flexibility</option>
+          <option value="sports">Sports</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="workout-duration-input">Duration (minutes)</label>
+        <input type="number" min="1" max="600" id="workout-duration-input" placeholder="45">
+      </div>
+      <div class="setting-row">
+        <label for="workout-notes-input">Notes</label>
+        <textarea id="workout-notes-input" rows="2" placeholder="Sets, reps, weight, how it felt..."></textarea>
+      </div>
+      <button class="btn btn-primary full-w" id="workout-save-btn">Log workout</button>
+    </div>
+
+    <p class="card-label" style="margin-top:18px;">History</p>
+    <div class="period-history-grid" id="workout-history-list"></div>
     <div class="bottom-spacer"></div>
   </section>
 
@@ -204,6 +374,24 @@
       <p class="eyebrow">🤝 Our Corner</p>
       <h1>Different paths. Same team.</h1>
     </header>
+
+    <!-- SPACE MEMBERS -->
+    <div class="card">
+      <p class="card-label">This Space</p>
+      <div id="us-members-list"></div>
+    </div>
+
+    <!-- SHARED MOOD STATUS (Phase 3, opt-in only) -->
+    <div class="card" id="shared-mood-card" hidden>
+      <p class="card-label">💕 How we're feeling today</p>
+      <div id="shared-mood-list"></div>
+    </div>
+
+    <!-- THINKING OF YOU -->
+    <div class="card">
+      <button class="btn btn-primary full-w" id="thinking-of-you-btn">💭 Send "Thinking of you"</button>
+      <div id="thinking-of-you-feed" style="margin-top:10px;"></div>
+    </div>
 
     <!-- SHARED UPDATES (Phase 7) -->
     <div class="card shared-updates-card">
@@ -365,17 +553,29 @@
     <p class="eyebrow">⚙️ Settings</p>
     <h2 id="settings-title">Make it yours</h2>
 
-    <div class="setting-row">
-      <label for="setting-identity">I am</label>
-      <select id="setting-identity" class="full-w-select">
-        <option value="me">Samiha</option>
-        <option value="him">Abeeq</option>
-      </select>
+    <div class="setting-row danger-zone">
+      <p class="card-label">Our Space</p>
+      <p class="tiny-note" id="settings-space-name">—</p>
+      <div id="settings-members-list"></div>
+
+      <label for="settings-invite-email-input" style="margin-top:10px; display:block;">Invite your partner</label>
+      <div class="add-task-row">
+        <input type="email" id="settings-invite-email-input" placeholder="partner@email.com">
+        <button id="settings-invite-send-btn">Invite</button>
+      </div>
+      <div id="settings-pending-invites"></div>
+
+      <button class="btn btn-outline full-w" id="settings-migrate-btn" style="margin-top:10px;" hidden>Import our old data</button>
+      <button class="btn btn-outline full-w" id="settings-signout-btn" style="margin-top:10px;">Sign out</button>
     </div>
 
     <div class="setting-row">
-      <label for="setting-name">His name</label>
-      <input type="text" id="setting-name" placeholder="Name" value="Abeeq">
+      <label>My private tracker</label>
+      <p class="tiny-note" style="margin:2px 0 8px;">This is just for you — pick whichever one fits you. Never visible to your Space partner either way.</p>
+      <div style="display:flex; gap:8px;">
+        <button class="chip active" id="tracker-mode-period-btn" data-mode="period">🌸 Period</button>
+        <button class="chip" id="tracker-mode-fitness-btn" data-mode="fitness">🏋️ Fitness</button>
+      </div>
     </div>
 
     <div class="setting-row">
@@ -418,17 +618,8 @@
       <div class="reminder-time-grid" id="reminder-time-grid"></div>
     </div>
 
-    <div class="setting-row danger-zone">
-      <p class="card-label">Data</p>
-      <div class="settings-btn-row">
-        <button class="btn btn-outline" id="export-data-btn">Export data</button>
-        <button class="btn btn-outline" id="import-data-btn">Import data</button>
-        <input type="file" id="import-file-input" accept="application/json" hidden>
-      </div>
-      <div class="settings-btn-row">
-        <button class="btn btn-danger" id="reset-tasks-btn">Reset tasks</button>
-        <button class="btn btn-danger" id="clear-mood-btn">Clear mood history</button>
-      </div>
+    <div class="setting-row">
+      <p class="tiny-note">Your tasks, routines, habits, memories, goals, and daily connection all sync automatically through Firebase — no export or import needed.</p>
     </div>
   </div>
 </div>
@@ -439,11 +630,11 @@
     <button class="close-btn" id="memory-form-close" aria-label="Close">✕</button>
     <p class="eyebrow">📸 New Memory</p>
     <h2 id="memory-form-title">Save a little moment</h2>
-    <p class="tiny-note">This stays on your device — add as many as you want.</p>
+    <p class="tiny-note">Saved to our shared Space — both of you will see it.</p>
 
     <div class="setting-row">
-      <label for="memory-photo-url-input">Photo URL (optional)</label>
-      <input type="text" id="memory-photo-url-input" placeholder="https://...">
+      <label for="memory-photo-file-input">Photo (optional)</label>
+      <input type="file" id="memory-photo-file-input" accept="image/*">
     </div>
 
     <div class="setting-row">
@@ -595,6 +786,63 @@
       <button class="btn btn-ghost" id="confirm-cancel-btn">Cancel</button>
       <button class="btn btn-danger" id="confirm-ok-btn">Yes, do it</button>
     </div>
+  </div>
+</div>
+
+<!-- ===================== MOOD ZONE FORM (Phase 3) ===================== -->
+<div class="overlay" id="mood-zone-form-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mood-zone-form-title">
+    <button class="close-btn" id="mood-zone-form-close" aria-label="Close">✕</button>
+    <p class="eyebrow">🌷 Mood Zone</p>
+    <h2 id="mood-zone-form-title">How are you feeling?</h2>
+    <p id="mood-zone-form-emoji" style="font-size:2.6rem; text-align:center; margin:6px 0 14px;">🙂</p>
+
+    <div class="setting-row">
+      <label for="mood-zone-intensity-input">Intensity — <span id="mood-zone-intensity-val">3</span>/5</label>
+      <input type="range" min="1" max="5" value="3" id="mood-zone-intensity-input" style="width:100%;">
+    </div>
+
+    <div class="setting-row">
+      <label for="mood-zone-reason-input">Reason (optional)</label>
+      <select id="mood-zone-reason-input" class="full-w-select">
+        <option value="">—</option>
+        <option>Work</option><option>Study</option><option>Friends</option><option>Family</option>
+        <option>Relationship</option><option>Sleep</option><option>Personal</option><option>Just because</option>
+      </select>
+    </div>
+
+    <div class="setting-row">
+      <label for="mood-zone-note-input">Private note (optional)</label>
+      <textarea id="mood-zone-note-input" rows="3" placeholder="Anything you want to remember about today..."></textarea>
+    </div>
+
+    <div class="setting-row">
+      <label>Visibility</label>
+      <div style="display:flex; gap:8px;">
+        <button class="chip active" id="mood-vis-private-btn" data-vis="private">🔒 Private</button>
+        <button class="chip" id="mood-vis-shared-btn" data-vis="shared">💕 Share with my Space</button>
+      </div>
+      <p class="tiny-note" style="margin-top:6px;">Private stays only with you. Sharing only sends your mood emoji + reason — never your note.</p>
+    </div>
+
+    <button class="btn btn-primary full-w" id="mood-zone-save-btn">Save</button>
+  </div>
+</div>
+
+<!-- ===================== MOOD HISTORY (Phase 3) ===================== -->
+<div class="overlay" id="mood-history-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mood-history-title">
+    <button class="close-btn" id="mood-history-close" aria-label="Close">✕</button>
+    <p class="eyebrow">📊 Mood History</p>
+    <h2 id="mood-history-title">Your mood, over time</h2>
+
+    <div style="display:flex; gap:8px; margin-bottom:12px;">
+      <button class="chip active" id="mood-history-week-btn">This Week</button>
+      <button class="chip" id="mood-history-month-btn">This Month</button>
+    </div>
+
+    <div id="mood-history-stats" class="week-stats" style="margin-bottom:14px;"></div>
+    <div id="mood-history-list"></div>
   </div>
 </div>
 

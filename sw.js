@@ -1,9 +1,13 @@
-const CACHE_NAME = "pick-what-you-need-v1";
+const CACHE_NAME = "pick-what-you-need-v2-firebase-first";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./script.js",
+  "./js/firebase-init.js",
+  "./js/auth.js",
+  "./js/space.js",
+  "./js/data.js",
   "./manifest.json",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png"
